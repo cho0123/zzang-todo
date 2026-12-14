@@ -41,6 +41,12 @@
                채도를 낮춰 계기판 톤에 맞췄다. 칠했을 때도(--zm-on-ink 글자 6.04:1)
                글자만 썼을 때도(카드 6.19:1 · 지면 5.57:1) 읽힌다. */
             --zm-tone-pink: #a32c66;
+            /* 루틴 카드 바닥 띠가 기준(60%)을 넘었을 때. 색이 아니라 쓰임으로 이름을 둔다 —
+               위의 --zm-tone-pink(구입 칩·곡 메모)와 색상이 가까워(340° / 331°) 이름까지
+               비슷하면 어느 것이 어디 쓰이는지 헷갈린다. 둘을 가르는 것은 밝기(2.14:1)와
+               자리다: 저쪽은 글자가 들어찬 칩, 이쪽은 카드 바닥 띠.
+               띠 바탕 2.56:1 · 카드 2.89:1 · 평소 색과 2.07:1. */
+            --zm-rate-good: #e36892;
             /* 여러 계열을 겹쳐 그릴 때 쓰는 선 색 (After10 비교 / 건강 묶음 겹쳐보기 공용).
                어두운 패널(#242a38·#2d2b2b) 위에서 서로 갈리도록 색상환에 흩어 놓았고,
                적색 계열은 뺐다 — 적색은 이상치 표식(--zm-accent) 몫이라 헷갈리면 안 된다.
@@ -1259,6 +1265,7 @@
         .rt-list-grid { display: grid; grid-template-columns: 1fr; gap: 8px; }
         @media (min-width: 900px) { .rt-list-grid { grid-template-columns: 1fr 1fr; } }
         .rt-item {
+            position: relative;        /* 바닥 달성률 띠의 자리 */
             display: flex; align-items: center; gap: 12px; width: 100%; min-height: 60px;
             padding: 10px 14px; box-sizing: border-box; text-align: left; cursor: pointer;
             background: var(--zm-card); border: 1px solid var(--zm-border); border-left: 3px solid var(--zm-border);
@@ -1282,6 +1289,16 @@
         .rt-item-meta b { font-weight: 800; color: var(--zm-text-soft); }
         .rt-item-start { display: block; margin-top: 2px; font-family: var(--font-num); font-size: 10px;
             font-weight: 600; color: var(--zm-muted-2); }
+        /* 전체 달성률 띠 — 카드 바닥에 깔아 둔다. 자리를 따로 차지하지 않아 카드 높이가 그대로고,
+           체크 상자에서 멀어 누르는 데 걸리지 않는다. 색은 오늘 체크 여부와 무관하게 한 가지로
+           둔다 — 체크하면 바뀌는 것처럼 보이면 '오늘'과 '전체'가 섞여 읽힌다.
+           4px인 까닭: 기준을 넘었을 때 쓰는 색(--zm-rate-good)이 띠 바탕과 2.56:1이라
+           3px에서는 흐렸다. 자리를 차지하지 않는 띠라 두껍게 해도 카드 높이는 그대로다. */
+        .rt-item-gauge { position: absolute; left: 0; right: 0; bottom: 0; height: 4px;
+            background: var(--zm-line); pointer-events: none; }
+        .rt-item-gauge i { display: block; height: 100%; width: 0; background: var(--zm-muted-3); }
+        .rt-item-gauge i.hit { background: var(--zm-rate-good); }
+        .rt-summary-rate { font-family: var(--font-num); font-size: 12px; font-weight: 700; color: var(--zm-muted-2); }
 
         /* 루틴 관리 */
         .rt-manage-head { display: flex; align-items: baseline; gap: 8px; padding-bottom: 8px; margin: 22px 0 12px;
@@ -9319,7 +9336,8 @@ fetched : ${hlEsc(JSON.stringify(raw.fetched) || 'undefined')}</div>`;
         const done = rows.filter(r => rtIsDone(rtPerson, rtDate, r.id)).length;
         sum.innerHTML = `<span class="rt-summary-num"><b>${done}</b><i>/${rows.length}</i></span>`
             + `<span class="rt-summary-label">${future ? '앞날은 체크할 수 없습니다' : '완료'}</span>`
-            + `<span class="rt-bar"><span class="rt-bar-fill" style="width:${rtPct(done, rows.length)}%"></span></span>`;
+            + `<span class="rt-bar"><span class="rt-bar-fill" style="width:${rtPct(done, rows.length)}%"></span></span>`
+            + `<span class="rt-summary-rate" id="rtSummaryRate"></span>`;
 
         list.innerHTML = rtGroup(rows).map(g => {
             const gDone = g.rows.filter(r => rtIsDone(rtPerson, rtDate, r.id)).length;
@@ -9334,10 +9352,12 @@ fetched : ${hlEsc(JSON.stringify(raw.fetched) || 'undefined')}</div>`;
                             <span class="rt-item-meta" data-rmeta="${hlAttr(r.id)}"></span>
                             ${start ? `<span class="rt-item-start">${start}</span>` : ''}
                         </span>
+                        <span class="rt-item-gauge" data-rgauge="${hlAttr(r.id)}"><i></i></span>
                     </button>`;
             }).join('');
             return `<div class="rt-cat">
-                    <div class="rt-cat-head">${hlEsc(g.cat.name)}<span class="rt-cat-count">${gDone}/${g.rows.length}</span></div>
+                    <div class="rt-cat-head">${hlEsc(g.cat.name)}`
+                + `<span class="rt-cat-count" data-rcrate="${hlAttr(g.cat.id)}" data-rbase="${hlAttr(gDone + '/' + g.rows.length)}">${gDone}/${g.rows.length}</span></div>
                     <div class="rt-list-grid">${items}</div>
                 </div>`;
         }).join('');
@@ -9345,6 +9365,13 @@ fetched : ${hlEsc(JSON.stringify(raw.fetched) || 'undefined')}</div>`;
     }
     // 연속 일수는 지난 달을 더 읽어야 할 수 있어, 줄을 먼저 그리고 나중에 채운다.
     async function rtPaintMeta(rows) {
+        /* 전체 달성률은 지난 달들을 다 읽어야 나오므로 연속 일수와 같이 나중에 채운다.
+           실패해도 카드의 나머지(연속·이번 달)는 그대로 나온다. */
+        let life = null;
+        try { life = await rtLifetimeAll(rows); }
+        catch (e) { console.error('달성률 계산 실패:', e); }
+        if (life) rtPaintRates(rows, life);
+
         for (const r of rows) {
             let streak = 0;
             try { streak = await rtStreak(r.id); } catch (e) { console.error('연속 일수 계산 실패:', e); }
@@ -9356,8 +9383,44 @@ fetched : ${hlEsc(JSON.stringify(raw.fetched) || 'undefined')}</div>`;
             const mLabel = (month === rtMonthOf(todayStr())) ? '이번 달' : `${+month.substring(5)}월`;
             const el = document.querySelector(`#rtList [data-rmeta="${CSS.escape(r.id)}"]`);
             if (!el) continue;   // 그 사이 화면이 바뀌었으면 버린다
+            const L = life && life.stat[r.id];
             el.innerHTML = `<span>연속 <b>${streak}</b>일</span>`
-                + `<span>${mLabel} <b>${st.done}</b>/${st.denom}일</span>`;
+                + `<span>${mLabel} <b>${st.done}</b>/${st.denom}일</span>`
+                // 전체는 기존 줄에 한 조각만 더한다 — 줄이 늘지 않게
+                + (L ? `<span title="${hlAttr('시작일부터 오늘까지 ' + L.done + '/' + L.denom + '일')}">`
+                    + `전체 <b>${rtPct(L.done, L.denom)}%</b></span>` : '');
+        }
+    }
+    /* 카드 바닥 띠와 카테고리·전체 비율. 글자를 늘리지 않으려고 띠는 자리를 차지하지 않고,
+       카테고리·전체는 이미 있는 줄에 작은 글씨로 붙인다. */
+    function rtPaintRates(rows, life) {
+        const st = life.stat;
+        rows.forEach(r => {
+            const g = document.querySelector(`#rtList [data-rgauge="${CSS.escape(r.id)}"] i`);
+            const L = st[r.id];
+            if (!g || !L) return;
+            const pct = L.denom ? rtPct(L.done, L.denom) : 0;
+            g.style.width = pct + '%';
+            g.classList.toggle('hit', pct >= RT_RATE_GOOD);
+        });
+        rtGroup(rows).forEach(grp => {
+            let d = 0, n = 0;
+            grp.rows.forEach(r => { const L = st[r.id]; if (L) { d += L.done; n += L.denom; } });
+            /* 비율을 '0/6' 과 같은 글자 마디에 이어 쓴다(형제 span 을 더하지 않는다).
+               ⚠ 머리줄이 3px 높아진다 — '전체'가 한글이라 숫자(Archivo)보다 줄 상자가 높은
+                 대체 글꼴을 끌어온다. 카드 쪽은 영향이 없고(78px 그대로), 글자를 빼면
+                 '29%'만 남아 오늘 비율로 읽히므로 3px 쪽을 받아들였다. */
+            const el = document.querySelector(`#rtList [data-rcrate="${CSS.escape(grp.cat.id)}"]`);
+            if (el) el.textContent = el.dataset.rbase + (n ? ` · 전체 ${rtPct(d, n)}%` : '');
+        });
+        let d = 0, n = 0;
+        rows.forEach(r => { const L = st[r.id]; if (L) { d += L.done; n += L.denom; } });
+        const sumEl = document.getElementById('rtSummaryRate');
+        if (sumEl) {
+            sumEl.textContent = n
+                ? `전체 ${rtPct(d, n)}%` + (life.capped ? ` (최근 ${RT_RATE_MAX_MONTHS}개월)` : '')
+                : '';
+            sumEl.title = n ? `시작일부터 오늘까지 ${d}/${n}일` : '';
         }
     }
 
@@ -9742,6 +9805,72 @@ fetched : ${hlEsc(JSON.stringify(raw.fetched) || 'undefined')}</div>`;
         rtLoadYear();
     };
 
+    /* ── 달성률 ──────────────────────────────────────────────────
+       '시작일부터 지금까지 얼마나 해왔나'. 오늘 체크 카드 안에 들어간다 —
+       매일 보는 곳이 거기라, 따로 화면을 두면 보러 갈 일이 없고 손만 두 번 간다.
+
+       ── 분모 ─────────────────────────────────────────────
+       기존 규칙을 그대로 따른다: 달마다 max(1일, 시작일) ~ min(말일, 오늘).
+       새로 세지 않고 rtMonthStat 을 달마다 불러 더하므로, 월간·연간에 적힌 숫자와
+       반드시 같은 값이 나온다. 연간 보기가 한 해를 더하는 것과 같은 방식이다.
+
+       ⚠ 중단한 루틴도 분모가 계속 는다(rtMonthRange 가 active 를 보지 않는다).
+         일부러 그대로 뒀다 — 언제 중단했는지를 어디에도 적어두지 않아서, 쉰 기간만
+         빼려 해도 뺄 자료가 없다. 기간을 남기려면 데이터 구조를 바꿔야 한다.
+
+       ── 카드에는 '전체'만 ────────────────────────────────
+       '요즘 어떤가'는 카드에 이미 두 개가 있다 — 연속 일수와 이번 달 N/N일.
+       거기에 '최근 30일'을 더하면 같은 말을 세 번 하는 꼴이고 줄만 빽빽해진다.
+       카드에 없던 것은 긴 안목 하나뿐이라 그것만 넣는다. */
+    const RT_RATE_MAX_MONTHS = 36;    // 거슬러 올라가 읽을 달의 상한 (연간 보기가 12를 읽는 것과 같은 결)
+    /* 이 선을 넘으면 띠가 초록이 된다. 59%와 60% 사이에서 뚝 끊기지만 일부러 그대로 뒀다 —
+       색이 하는 일은 '넘었나 못 넘었나' 한 가지를 말하는 것이고, 비율의 연속은 띠 길이가 이미
+       말한다. 농도를 비율에 따라 흐르게 하면 그 한 가지를 잃는다. 단계를 더 두지 않은 것도
+       같은 까닭이다. 숫자(전체 49%)는 그대로 있어 색에만 기대지 않는다. */
+    const RT_RATE_GOOD = 60;
+
+    // 달성률이 훑을 달 목록 — 가장 이른 시작일부터 이번 달까지 (상한에 걸리면 잘라낸다)
+    function rtRateMonths() {
+        const t = todayStr(), thisMo = rtMonthOf(t);
+        let first = thisMo;
+        rtMine().forEach(r => { if (r.startDate && rtMonthOf(r.startDate) < first) first = rtMonthOf(r.startDate); });
+        const out = [];
+        let y = +first.substring(0, 4), m = +first.substring(5, 7);
+        for (let i = 0; i < RT_RATE_MAX_MONTHS; i++) {
+            const mm = `${y}-${rtPad(m)}`;
+            out.push(mm);
+            if (mm >= thisMo) break;
+            m++; if (m > 12) { m = 1; y++; }
+        }
+        // 상한에 걸려 앞이 잘렸으면 뒤쪽(최근) 달들만 남긴다 — 오래된 쪽을 버리는 편이 덜 틀린다
+        if (out[out.length - 1] < thisMo) {
+            const keep = [];
+            let yy = +thisMo.substring(0, 4), mm2 = +thisMo.substring(5, 7);
+            for (let i = 0; i < RT_RATE_MAX_MONTHS; i++) {
+                keep.unshift(`${yy}-${rtPad(mm2)}`);
+                mm2--; if (mm2 < 1) { mm2 = 12; yy--; }
+            }
+            return { months: keep, capped: true };
+        }
+        return { months: out, capped: false };
+    }
+    /* 보이는 루틴 전부의 전체 달성률. 그 달 문서들을 먼저 갖춰 둔다 —
+       이미 읽은 달은 캐시가 돌려주므로 두 번째부터는 조회가 없다. */
+    async function rtLifetimeAll(rows) {
+        const person = rtPerson;
+        const { months, capped } = rtRateMonths();
+        await Promise.all(months.map(mm => rtEnsureMonth(person, mm)));
+        if (rtPerson !== person) return null;        // 그 사이 사람이 바뀌었으면 버린다
+        const out = {};
+        rows.forEach(r => { out[r.id] = rtLifetimeStat(r, months); });
+        return { stat: out, capped };
+    }
+    // 전체 — 달마다 rtMonthStat 을 더한다 (월간·연간과 같은 셈이 되도록)
+    function rtLifetimeStat(r, months) {
+        let done = 0, denom = 0;
+        months.forEach(mm => { const st = rtMonthStat(r, mm); done += st.done; denom += st.denom; });
+        return { done, denom };
+    }
     // ── 루틴 관리 ──────────────────────────────────────────────
     function rtRenderManage() {
         const root = document.getElementById('rtViewManage');
