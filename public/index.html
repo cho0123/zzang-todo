@@ -814,6 +814,15 @@
         }
         .wo-unit-sel:hover, .wo-unit-sel:focus { color: var(--zm-ink); border-bottom-color: var(--zm-ink); outline: none; }
 
+        /* 루틴 자동 체크 한 줄 — 지금 무엇이 켜졌고 무엇이 모자란지만 조용히 적는다 */
+        .wo-auto { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px;
+            margin-bottom: 16px; font-size: 12px; color: var(--zm-muted); line-height: 1.7; }
+        .wo-auto:empty { display: none; }
+        .wo-auto-label { font-size: 11px; font-weight: 700; letter-spacing: 0.04em; color: var(--zm-muted-2); }
+        .wo-auto-item b { font-family: var(--font-num); font-weight: 800; color: var(--zm-ink); }
+        .wo-auto-item.on { color: var(--zm-ink); font-weight: 700; }
+        .wo-auto-hint { font-size: 11px; color: var(--zm-muted-2); }
+
         /* 부위 고르기 — 넷을 다 펼치면 화면이 너무 길어, 한 부위씩 본다.
            숫자는 '보고 있는 날 그 부위에서 한 기구 / 그 부위 기구 수'(루틴 탭의 2/6과 같은 꼴).
            한 것이 없으면 숫자를 가라앉히고, 하나라도 있으면 또렷하게 둔다. */
@@ -2166,6 +2175,8 @@
     <div class="wo-legend" id="woLegend" style="display:none"></div>
     <!-- 오늘 예정 — 담아둔 게 있을 때만 채워진다 -->
     <div id="woPlan"></div>
+    <!-- 루틴 자동 체크 상태 (연결된 루틴이 있을 때만 채워진다) -->
+    <div class="wo-auto" id="woAuto"></div>
     <div id="woParts"></div>
 </div>
 <!-- ===== /운동 탭 ===== -->
@@ -7559,6 +7570,7 @@ fetched : ${hlEsc(JSON.stringify(raw.fetched) || 'undefined')}</div>`;
             return;
         }
         woRenderList();
+        woSyncRoutineSoon();   // 탭에 들어올 때 한 번 — 다른 기기에서 적은 것까지 맞춘다
     }
 
     // 값이 바뀔 때마다 쓰지 않고 잠깐 모았다가 쓴다(±를 연타해도 쓰기는 한 번).
@@ -7845,6 +7857,128 @@ fetched : ${hlEsc(JSON.stringify(raw.fetched) || 'undefined')}</div>`;
             </div>`;
     }
 
+    /* ── 루틴 자동 체크 ──────────────────────────────────────────
+       그날 운동 기록이 조건을 넘으면 연결된 루틴을 켠다. 같은 것을 두 군데 적지 않으려는 것이다.
+       쓰는 곳은 routineLogs 의 그달 문서 하나, 방식은 루틴 탭과 같은 arrayUnion/arrayRemove 다
+       (맵을 통째로 쓰면 두 군데서 거의 같이 누를 때 서로를 지운다).
+
+       ── 언제 ─────────────────────────────────────────────
+       운동 기록이 바뀌는 순간 쓴다(오늘 버튼·기구 삭제·부위 옮기기·탭 진입).
+       '루틴 탭을 열 때 센다'로 하면 루틴 탭을 안 여는 날은 영영 반영되지 않는다.
+       루틴 탭이 아직 안 열렸어도 된다 — 필요한 것(루틴 정의, 그달 문서)을 여기서 읽는다.
+       이미 캐시에 있으면 조회는 0회다.
+
+       ── 어느 날짜 ────────────────────────────────────────
+       오늘만. 운동 탭에서 날짜를 건드리는 곳은 '오늘' 버튼뿐이다. 기구를 지우거나 부위를
+       옮기면 지난 날의 수도 같이 바뀌지만, 지나간 날의 루틴 체크를 소급해 고치지는 않는다 —
+       한참 전 기록이 저 혼자 바뀌는 쪽이 더 놀랍고, 되돌릴 길도 없다.
+
+       ── 켜고 끄는 규칙 (auto = '앱이 켠 것' 표) ──────────────
+         충족 · 꺼짐 · auto 아님 → 켠다 (auto 에 넣는다)
+         충족 · 꺼짐 · auto 임   → 그대로. auto 에 남아 있는 것이 '사용자가 껐다'는 표다
+         깨짐 · 켜짐 · auto 임   → 끈다 (auto 에서 뺀다)
+         깨짐 · 켜짐 · auto 아님 → 손으로 켠 것이다. 건드리지 않는다
+       손으로 켜면 auto 에서 빠지므로(rtAutoClearOnManual) 그 뒤로 앱이 끄는 일이 없다.
+       그래서 앱이 되돌리는 것은 '앱이 켠 것'뿐이다.
+
+       ⚠ 여기서 실패해도 운동 기록은 이미 제 길(woQueueSave)로 저장된다. 여기서는 알리기만 한다. */
+    let woAutoBusy = false;
+    let woAutoState = [];      // 화면 한 줄에 적을 것
+    /* 실패 문구는 이 기능의 자기 줄(#woAuto)에 적는다. woMsg 는 운동 저장이 쓰는 자리라,
+       거기 적으면 뒤이어 끝나는 운동 저장의 woMsg('') 에 지워진다(실제로 지워졌다). */
+    let woAutoError = '';
+    function woLinkCount(L, day) {
+        return woItems.filter(it => L.parts.indexOf(it.part || '기타') >= 0 && it.dates.indexOf(day) >= 0).length;
+    }
+    function woLinkedRoutine(key) {
+        return rtRoutines.find(r => r.person === WO_LINK_PERSON && r.woLink === key) || null;
+    }
+    function woPaintAuto() {
+        const el = document.getElementById('woAuto');
+        if (!el) return;
+        const err = woAutoError ? `<span class="wo-auto-item on">${hlEsc(woAutoError)}</span>` : '';
+        if (!woAutoState.length) { el.innerHTML = err; return; }
+        const linked = woAutoState.filter(x => x.why !== 'none');
+        if (!linked.length) {
+            el.innerHTML = err + '<span class="wo-auto-hint">루틴 자동 체크를 쓰려면 루틴 탭 → 루틴 관리에서'
+                + ' 연동할 루틴을 골라주세요.</span>';
+            return;
+        }
+        el.innerHTML = '<span class="wo-auto-label">루틴 자동 체크</span>' + err + woAutoState.map(x => {
+            const name = hlEsc(x.r ? x.r.name : x.L.label);
+            if (x.why === 'none') return `<span class="wo-auto-item">${hlEsc(x.L.label)} 연결 안 됨</span>`;
+            if (x.why === 'off') return `<span class="wo-auto-item">${name} 중단·시작 전</span>`;
+            if (x.why === 'on') return `<span class="wo-auto-item on">${name} 체크됨 <b>${x.n}</b></span>`;
+            if (x.why === 'declined') return `<span class="wo-auto-item">${name} 손으로 해제함</span>`;
+            // 'pending' — 보내지 못한 것. 주장 없이 숫자만 적는다
+            if (x.why === 'pending') return `<span class="wo-auto-item">${name} <b>${x.n}</b>/${x.L.need}</span>`;
+            return `<span class="wo-auto-item">${name} <b>${x.n}</b>/${x.L.need}</span>`;
+        }).join('');
+    }
+    async function woSyncRoutine() {
+        if (woAutoBusy) return;
+        woAutoBusy = true;
+        woAutoError = '';
+        const day = todayStr();
+        try {
+            if (!rtLoaded) await rtFetchRoutines();
+            const month = rtMonthOf(day), dd = rtDayOf(day), lk = rtLogKey(WO_LINK_PERSON, month);
+            await rtEnsureMonth(WO_LINK_PERSON, month);
+            const days = rtLogs[lk] || (rtLogs[lk] = {});
+            const au = rtAuto[lk] || (rtAuto[lk] = {});
+            const on = days[dd] || (days[dd] = new Set());
+            const auSet = au[dd] || (au[dd] = new Set());
+            const addIds = [], delIds = [], state = [];
+            WO_LINKS.forEach(L => {
+                const r = woLinkedRoutine(L.key);
+                const n = woLinkCount(L, day);
+                if (!r) { state.push({ L, n, why: 'none' }); return; }
+                // 중단했거나 아직 시작 전인 루틴은 오늘 목록에도 안 뜬다 — 세지 않는다
+                if (!r.active || (r.startDate && r.startDate > day)) { state.push({ L, n, r, why: 'off' }); return; }
+                const meets = n >= L.need, isOn = on.has(r.id), isAuto = auSet.has(r.id);
+                if (meets && !isOn && !isAuto) { on.add(r.id); auSet.add(r.id); addIds.push(r.id); }
+                else if (!meets && isOn && auSet.has(r.id)) { on.delete(r.id); auSet.delete(r.id); delIds.push(r.id); }
+                state.push({ L, n, r, meets, why: !meets ? 'short' : (on.has(r.id) ? 'on' : 'declined') });
+            });
+            woAutoState = state;
+            woPaintAuto();
+            /* 켜는 것과 끄는 것이 한 번에 생길 수 있다(유산소 기구를 상체로 옮기면 한쪽은 켜지고
+               한쪽은 꺼진다). 한 필드에 arrayUnion 과 arrayRemove 를 같이 실을 수 없으므로
+               그럴 때만 두 번 보낸다 — 맵을 통째로 쓰는 길로 빠지지 않으려는 것이다. */
+            const writes = [];
+            if (addIds.length) writes.push({ days: { [dd]: arrayUnion(...addIds) }, auto: { [dd]: arrayUnion(...addIds) } });
+            if (delIds.length) writes.push({ days: { [dd]: arrayRemove(...delIds) }, auto: { [dd]: arrayRemove(...delIds) } });
+            try {
+                for (const w of writes) {
+                    await setDoc(doc(db, ROUTINE_LOG_COLLECTION, lk),
+                        Object.assign({ person: WO_LINK_PERSON, month, updatedAt: Date.now() }, w), { merge: true });
+                }
+            } catch (e) {
+                console.error('루틴 자동 체크 저장 실패:', e);
+                addIds.forEach(id => { on.delete(id); auSet.delete(id); });   // 보내지 못했으니 되돌린다
+                delIds.forEach(id => { on.add(id); auSet.add(id); });
+                /* 되돌렸으니 한 줄도 되돌린 상태로 다시 적는다 — '체크됨'이라고 남으면 거짓말이 된다.
+                   못 보낸 것은 '손으로 해제함'도 아니다(사용자가 끈 것이 아니다). 숫자만 적고,
+                   무슨 일이 있었는지는 바로 옆 실패 문구가 말한다. */
+                const touched = new Set(addIds.concat(delIds));
+                woAutoState.forEach(x => {
+                    if (!x.r || x.why === 'off') return;
+                    x.why = touched.has(x.r.id) ? 'pending'
+                          : (!x.meets ? 'short' : (on.has(x.r.id) ? 'on' : 'declined'));
+                });
+                woAutoError = '루틴에 보내지 못했습니다 — 루틴 탭에서 직접 확인해주세요.';
+                woPaintAuto();
+            }
+        } catch (e) {
+            console.error('루틴 자동 체크 준비 실패:', e);
+            woAutoError = '루틴을 읽지 못해 자동 체크를 건너뛰었습니다.';
+            woPaintAuto();
+        } finally {
+            woAutoBusy = false;
+        }
+    }
+    function woSyncRoutineSoon() { woSyncRoutine().catch(e => console.error('루틴 자동 체크 실패:', e)); }
+
     /* 부위 버튼 줄. 날짜를 보는 중이면 숫자도 그날 것으로 센다 —
        11/1 을 보면서 '오늘 2개'라고 적혀 있으면 어느 날 이야기인지 알 수 없다.
        무슨 날을 세고 있는지는 바로 위 날짜 머리줄이 말한다. */
@@ -7977,6 +8111,7 @@ fetched : ${hlEsc(JSON.stringify(raw.fetched) || 'undefined')}</div>`;
         if (woFilterDate) woRenderList();   // 고른 날의 목록에서 빠지거나 들어온다
         else woRepaintAll();
         woQueueSave(id, 0);   // 눌렀다는 표시는 바로 남긴다
+        woSyncRoutineSoon();  // 오늘 개수가 바뀌었으니 연결된 루틴을 다시 센다
     };
     /* 부위를 옮기면 카드가 다른 묶음으로 가야 하므로 목록을 통째로 다시 그린다.
        기록(무게·횟수·세트·날짜)은 같은 문서에 그대로 남는다. */
@@ -7986,6 +8121,7 @@ fetched : ${hlEsc(JSON.stringify(raw.fetched) || 'undefined')}</div>`;
         it.part = v;
         woRenderList();
         woQueueSave(id, 0);
+        woSyncRoutineSoon();   // 부위가 바뀌면 오늘 그 부위의 개수가 달라진다
     };
     // 이름은 문서 id와 무관한 필드라, 고쳐도 기록(무게·횟수·세트·날짜)이 그대로 남는다
     window.woRename = function (id, value) {
@@ -8054,6 +8190,7 @@ fetched : ${hlEsc(JSON.stringify(raw.fetched) || 'undefined')}</div>`;
             woPlanOpen.delete(id);
             woRenderList();
             woMsg('');
+            woSyncRoutineSoon();   // 오늘 기록이 딸려 사라졌을 수 있다
         } catch (e) {
             console.error('기구 삭제 실패:', e);
             woMsg('삭제하지 못했습니다 — 보안 규칙을 확인해주세요.');
@@ -8721,6 +8858,23 @@ fetched : ${hlEsc(JSON.stringify(raw.fetched) || 'undefined')}</div>`;
     ];
     const RT_UNCAT_ID = '';            // 미분류는 저장되지 않는 자리 — 늘 맨 뒤
 
+    /* ── 운동 탭 자동 체크 연결 ────────────────────────────────
+       운동 탭에 기록하면 여기 루틴이 저절로 체크된다. 같은 것을 두 군데 적지 않으려는 것이다.
+
+       ── 왜 이름으로 찾지 않나 ──────────────────────────────
+       '홈트 5+' 같은 이름으로 찾으면 이름을 고치는 순간 조용히 끊긴다. 끊긴 줄도 모른 채
+       운동만 하다가 루틴이 비어 있는 것을 한참 뒤에 본다. 그래서 루틴 문서에 woLink 를
+       적어 가리킨다 — 이름을 뭐라 바꾸든 연결은 그대로고, 연결이 없으면 운동 탭이 말해 준다.
+       (필드 하나를 더할 뿐, 없으면 '연결 없음'으로 읽는다. 옛 문서는 손대지 않는다.) */
+    const WO_LINKS = [
+        { key: 'home5',  label: '홈트 5+',  note: '상체·하체·프리웨이트 5개 이상',
+          parts: ['상체', '하체', '프리웨이트'], need: 5 },
+        { key: 'cardio', label: '유산소',   note: '유산소 1개 이상',
+          parts: ['유산소'], need: 1 },
+    ];
+    function woLinkOf(key) { return WO_LINKS.find(x => x.key === key) || null; }
+    const WO_LINK_PERSON = '짱구';     // 집 운동 기록은 한 사람 것이다 — 쌤 루틴은 건드리지 않는다
+
     let rtPerson = '짱구';
     let rtView = 'today';              // 'today' | 'month' | 'year' | 'manage' | 'buy'(구입 기록)
     let rtDate = '';                   // 오늘 체크 화면이 보고 있는 날짜 (YYYY-MM-DD)
@@ -8729,13 +8883,16 @@ fetched : ${hlEsc(JSON.stringify(raw.fetched) || 'undefined')}</div>`;
     let rtRoutines = [];               // [{id, person, name, order, active, startDate, categoryId}]
     let rtCats = {};                   // 인물 → [{id, name, order}] (읽어온 것만)
     let rtLogs = {};                   // "인물_YYYY-MM" → { "01": Set(루틴id) }
+    /* 같은 모양의 '앱이 켠 것' 표. days 와 나란히 같은 문서에 산다(필드만 더한 것).
+       여기 든 것만 앱이 되돌릴 수 있다 — 손으로 켠 체크는 앱이 절대 건드리지 않는다. */
+    let rtAuto = {};                   // "인물_YYYY-MM" → { "01": Set(루틴id) }
     let rtLoaded = false;              // 루틴 정의를 한 번은 읽었나
     let rtBusy = new Set();            // 오늘 체크 연타 방지용 (루틴id@날짜)
     let rtMonthEdit = false;           // 월간 보기가 편집 모드인가
     let rtYearPick = '';               // 연간 보기에서 1년 격자로 펼쳐 볼 루틴
 
     function rtReset() {
-        rtRoutines = []; rtCats = {}; rtLogs = {}; rtLoaded = false;
+        rtRoutines = []; rtCats = {}; rtLogs = {}; rtAuto = {}; rtLoaded = false;
         rtBusy = new Set(); rtMonthEdit = false; rtYearPick = '';
         Object.keys(rtPendingTimer).forEach(k => { clearTimeout(rtPendingTimer[k]); delete rtPendingTimer[k]; });
         Object.keys(rtPending).forEach(k => delete rtPending[k]);
@@ -8825,6 +8982,8 @@ fetched : ${hlEsc(JSON.stringify(raw.fetched) || 'undefined')}</div>`;
                 active: v.active !== false,                 // 없으면 진행 중으로 본다
                 startDate: typeof v.startDate === 'string' ? v.startDate : '',
                 categoryId: typeof v.categoryId === 'string' ? v.categoryId : RT_UNCAT_ID,
+                // 예전 문서에는 없다 — 읽는 자리에서 '연결 없음'으로 본다
+                woLink: woLinkOf(v.woLink) ? v.woLink : '',
             });
         });
         rtSortRoutines();
@@ -8859,10 +9018,15 @@ fetched : ${hlEsc(JSON.stringify(raw.fetched) || 'undefined')}</div>`;
         rtLogPending[key] = (async () => {
             try {
                 const snap = await getDoc(doc(db, ROUTINE_LOG_COLLECTION, key));
+                const v = (snap.exists() && snap.data()) || {};
                 const days = {};
-                const raw = (snap.exists() && (snap.data() || {}).days) || {};
+                const raw = v.days || {};
                 Object.keys(raw).forEach(dd => { if (Array.isArray(raw[dd])) days[dd] = new Set(raw[dd]); });
                 rtLogs[key] = days;
+                // 앱이 켠 것 (없는 문서는 빈 표 — 그러면 모든 체크를 손으로 한 것으로 본다)
+                const au = {}, rawA = v.auto || {};
+                Object.keys(rawA).forEach(dd => { if (Array.isArray(rawA[dd])) au[dd] = new Set(rawA[dd]); });
+                rtAuto[key] = au;
                 return days;
             } finally { delete rtLogPending[key]; }
         })();
@@ -9026,6 +9190,18 @@ fetched : ${hlEsc(JSON.stringify(raw.fetched) || 'undefined')}</div>`;
         }
     }
 
+    /* 손으로 켠 체크는 앱 몫(auto)에서 뺀다 — 그래야 뒤에 조건이 깨져도 앱이 끄지 않는다.
+       끌 때는 일부러 그대로 둔다. auto 에 남아 있는 것이 '사용자가 껐다'는 표가 되어,
+       조건이 그대로여도 앱이 그날 다시 켜지 않는다(woSyncRoutine 의 규칙 2). */
+    function rtAutoClearOnManual(lk, dd, id, turnOn) {
+        if (!turnOn) return null;
+        const au = rtAuto[lk] || (rtAuto[lk] = {});
+        const set = au[dd];
+        if (!set || !set.has(id)) return null;
+        set.delete(id);
+        return arrayRemove(id);
+    }
+
     window.rtToggle = async function (id) {
         if (rtDate > todayStr()) return;                 // 앞날은 체크 불가
         const key = id + '@' + rtDate;
@@ -9039,17 +9215,20 @@ fetched : ${hlEsc(JSON.stringify(raw.fetched) || 'undefined')}</div>`;
 
         if (turnOn) set.add(id); else set.delete(id);    // 먼저 화면부터 바꾼다(누른 느낌이 바로 오게)
         rtRenderToday();
+        const autoPatch = rtAutoClearOnManual(lk, dd, id, turnOn);
 
         try {
-            await setDoc(doc(db, ROUTINE_LOG_COLLECTION, lk), {
+            await setDoc(doc(db, ROUTINE_LOG_COLLECTION, lk), Object.assign({
                 person: rtPerson, month,
                 days: { [dd]: turnOn ? arrayUnion(id) : arrayRemove(id) },
                 updatedAt: Date.now(),
-            }, { merge: true });
+            }, autoPatch ? { auto: { [dd]: autoPatch } } : {}), { merge: true });
             rtMsg('');
         } catch (e) {
             console.error('루틴 체크 저장 실패:', e);
             if (turnOn) set.delete(id); else set.add(id);   // 실패하면 되돌린다
+            // auto 에서 뺀 것도 함께 되돌린다 — 안 그러면 서버에는 남고 여기만 빠져 어긋난다
+            if (autoPatch) (rtAuto[lk][dd] || (rtAuto[lk][dd] = new Set())).add(id);
             rtRenderToday();
             rtMsg('저장하지 못했습니다 — 보안 규칙에 routineLogs가 들어가 있는지 확인해주세요.');
         } finally {
@@ -9099,7 +9278,7 @@ fetched : ${hlEsc(JSON.stringify(raw.fetched) || 'undefined')}</div>`;
         const cut = key.lastIndexOf('_');
         const person = key.substring(0, cut), month = key.substring(cut + 1);
         const days = rtLogs[key] || {};
-        const payload = {};
+        const payload = {}, autoPayload = {}, autoBack = {};   // autoBack: 실패했을 때 되돌릴 것
         let any = false;
         Object.keys(pend).forEach(dd => {
             const before = pend[dd].before, now = days[dd] || new Set();
@@ -9110,16 +9289,26 @@ fetched : ${hlEsc(JSON.stringify(raw.fetched) || 'undefined')}</div>`;
             if (adds.length && !dels.length) payload[dd] = arrayUnion(...adds);
             else if (dels.length && !adds.length) payload[dd] = arrayRemove(...dels);
             else payload[dd] = [...now];
+            // 손으로 켠 것은 앱 몫에서 뺀다 (오늘 체크 화면과 같은 규칙)
+            const au = (rtAuto[key] || {})[dd];
+            const off = au ? adds.filter(x => au.has(x)) : [];
+            if (off.length) { off.forEach(x => au.delete(x)); autoPayload[dd] = arrayRemove(...off); autoBack[dd] = off; }
         });
         if (!any) return;
 
         try {
-            await setDoc(doc(db, ROUTINE_LOG_COLLECTION, key),
-                { person, month, days: payload, updatedAt: Date.now() }, { merge: true });
+            await setDoc(doc(db, ROUTINE_LOG_COLLECTION, key), Object.assign(
+                { person, month, days: payload, updatedAt: Date.now() },
+                Object.keys(autoPayload).length ? { auto: autoPayload } : {}), { merge: true });
             rtMsg('');
         } catch (e) {
             console.error('루틴 기록 저장 실패:', e);
             Object.keys(pend).forEach(dd => { days[dd] = new Set(pend[dd].before); });   // 누르기 전으로
+            Object.keys(autoBack).forEach(dd => {                                        // auto 도 누르기 전으로
+                const au = (rtAuto[key] || (rtAuto[key] = {}));
+                (au[dd] || (au[dd] = new Set()));
+                autoBack[dd].forEach(x => au[dd].add(x));
+            });
             if (rtView === 'month') rtRenderMonth();
             rtMsg('저장하지 못했습니다 — 눌렀던 칸을 되돌렸습니다.');
         }
@@ -9409,6 +9598,12 @@ fetched : ${hlEsc(JSON.stringify(raw.fetched) || 'undefined')}</div>`;
                         <input type="date" class="rt-row-date" value="${hlAttr(r.startDate)}" max="${hlAttr(todayStr())}"
                                onchange="rtSetStart('${hlAttr(r.id)}',this)">
                     </label>
+                    ${rtPerson === WO_LINK_PERSON ? `<label>운동 연동
+                        <select class="rt-row-cat" onchange="rtSetWoLink('${hlAttr(r.id)}',this.value)">
+                            <option value=""${r.woLink ? '' : ' selected'}>없음</option>
+                            ${WO_LINKS.map(L => `<option value="${hlAttr(L.key)}"${r.woLink === L.key ? ' selected' : ''}>${hlEsc(L.label)}</option>`).join('')}
+                        </select>
+                    </label>` : ''}
                     <span class="rt-row-since">${rtStartLabel(r) || '시작일 없음'}</span>
                 </span>
             </div>`;
@@ -9444,7 +9639,12 @@ fetched : ${hlEsc(JSON.stringify(raw.fetched) || 'undefined')}</div>`;
                     <input type="text" class="rt-add-input" id="rtCatInput" placeholder="새 카테고리 (예: 공부)" maxlength="20">
                     <button type="submit" class="rt-add-ok">추가</button>
                 </form>`
-            + `<div class="rt-legend">카테고리를 지우면 그 안의 루틴은 ‘미분류’로 옮겨집니다. 루틴과 기록은 그대로입니다.</div>`;
+            + `<div class="rt-legend">카테고리를 지우면 그 안의 루틴은 ‘미분류’로 옮겨집니다. 루틴과 기록은 그대로입니다.</div>`
+            + (rtPerson === WO_LINK_PERSON
+                ? `<div class="rt-legend">운동 연동을 고른 루틴은 운동 탭에 기록하면 저절로 체크됩니다`
+                  + ` (${WO_LINKS.map(L => `${hlEsc(L.label)}: ${hlEsc(L.note)}`).join(' · ')}).`
+                  + ` 손으로 켜거나 끈 체크는 앱이 건드리지 않습니다.</div>`
+                : '');
     }
 
     async function rtSaveRoutine(id, patch) {
@@ -9505,6 +9705,22 @@ fetched : ${hlEsc(JSON.stringify(raw.fetched) || 'undefined')}</div>`;
         rtRender();
         try { await rtSaveRoutine(id, { startDate: v }); rtMsg(''); }
         catch (e) { console.error('시작일 저장 실패:', e); r.startDate = before; rtRender(); rtMsg('시작일을 저장하지 못했습니다.'); }
+    };
+    window.rtSetWoLink = function (id, v) {
+        const r = rtItem(id);
+        if (!r) return;
+        const next = woLinkOf(v) ? v : '';
+        if (next === r.woLink) return;
+        const before = r.woLink;
+        r.woLink = next;
+        rtRenderManage();
+        rtSaveRoutine(id, { woLink: next })
+            .then(() => { rtMsg(''); if (typeof woPaintAuto === 'function') woPaintAuto(); })
+            .catch(e => {
+                console.error('운동 연동 저장 실패:', e);
+                r.woLink = before; rtRenderManage();
+                rtMsg('운동 연동을 저장하지 못했습니다.');
+            });
     };
     window.rtSetCat = async function (id, catId) {
         const r = rtItem(id);
