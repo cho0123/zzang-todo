@@ -814,6 +814,22 @@
         }
         .wo-unit-sel:hover, .wo-unit-sel:focus { color: var(--zm-ink); border-bottom-color: var(--zm-ink); outline: none; }
 
+        /* 월간 보기 — 표는 루틴 월간 보기의 어휘(.rt-cal*)를 그대로 쓴다.
+           '같은 것은 같게 보이도록' 한 것이라 일부러 복사하지 않았다. 여기서만 쓰는 것만 더한다. */
+        .wo-views { margin-bottom: 16px; }
+        .wo-cal-day { cursor: pointer; background: transparent; border: none;
+            font: inherit; color: inherit; padding: 0; width: 100%; }
+        .wo-cal-day:hover { color: var(--zm-ink); text-decoration: underline; }
+        .rt-cal .wo-cal-sum { width: 56px; min-width: 56px; padding: 6px 8px; text-align: right;
+            font-family: var(--font-num); font-size: 11px; font-weight: 800; color: var(--zm-ink);
+            border-left: 1px solid var(--zm-border); }
+        .rt-cal .wo-cal-sum.none { color: var(--zm-muted-2); font-weight: 700; }
+        .rt-cal .wo-cal-sum i { font-style: normal; color: var(--zm-muted-2); }
+        .rt-cal tfoot td, .rt-cal tfoot th { border-top: 2px solid var(--zm-ink); }
+        .rt-cal tfoot .wo-cal-n { height: 24px; text-align: center; vertical-align: middle;
+            font-family: var(--font-num); font-size: 10px; font-weight: 800; color: var(--zm-ink); }
+        .rt-cal tfoot .wo-cal-n.zero { color: var(--zm-muted-2); font-weight: 400; }
+
         /* 루틴 자동 체크 한 줄 — 지금 무엇이 켜졌고 무엇이 모자란지만 조용히 적는다 */
         .wo-auto { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px;
             margin-bottom: 16px; font-size: 12px; color: var(--zm-muted); line-height: 1.7; }
@@ -2171,12 +2187,35 @@
 <!-- 기구 카드 하나에 최고 기록·오늘 표시·최근 날짜를 모두 담는다(별도 입력/이력 화면 없음) -->
 <div id="workoutTab" style="display:none">
     <div class="wo-msg" id="woMsg"></div>
-    <!-- 최근 운동일 색 안내 — 카드의 날짜 색과 짝이 맞아 로테이션이 한눈에 보인다 -->
-    <div class="wo-legend" id="woLegend" style="display:none"></div>
-    <!-- 오늘 예정 — 담아둔 게 있을 때만 채워진다 -->
-    <div id="woPlan"></div>
-    <!-- 루틴 자동 체크 상태 (연결된 루틴이 있을 때만 채워진다) -->
-    <div class="wo-auto" id="woAuto"></div>
+
+    <!-- 보기 고르기 — 루틴 탭과 같은 칩 어휘를 쓴다 -->
+    <div class="rt-views wo-views" id="woViews">
+        <button class="rt-chip view active" data-woview="today" onclick="woSetView('today')">오늘</button>
+        <button class="rt-chip view" data-woview="month" onclick="woSetView('month')">월간 보기</button>
+    </div>
+
+    <div id="woViewToday">
+        <!-- 최근 운동일 색 안내 — 카드의 날짜 색과 짝이 맞아 로테이션이 한눈에 보인다 -->
+        <div class="wo-legend" id="woLegend" style="display:none"></div>
+        <!-- 오늘 예정 — 담아둔 게 있을 때만 채워진다 -->
+        <div id="woPlan"></div>
+        <!-- 루틴 자동 체크 상태 (연결된 루틴이 있을 때만 채워진다) -->
+        <div class="wo-auto" id="woAuto"></div>
+    </div>
+
+    <div id="woViewMonth" style="display:none">
+        <div class="rt-monthbar">
+            <button type="button" class="rt-nav" onclick="woMoveMonth(-1)" aria-label="이전 달">‹</button>
+            <div class="rt-datewrap">
+                <div class="rt-date" id="woMonthLabel"></div>
+                <div class="rt-date-sub" id="woMonthSub"></div>
+            </div>
+            <button type="button" class="rt-nav" id="woNextMonth" onclick="woMoveMonth(1)" aria-label="다음 달">›</button>
+            <button type="button" class="rt-today-btn" onclick="woGoThisMonth()">이번 달</button>
+        </div>
+    </div>
+
+    <!-- 부위 줄과 본문(오늘 카드 목록 / 월간 격자)이 함께 들어간다 -->
     <div id="woParts"></div>
 </div>
 <!-- ===== /운동 탭 ===== -->
@@ -7498,6 +7537,8 @@ fetched : ${hlEsc(JSON.stringify(raw.fetched) || 'undefined')}</div>`;
        탭을 나갔다 와도 고른 것이 남는다 — 같은 세션에서는 같은 부위를 이어 보는 일이 잦다.
        새로고침하면 다시 null 이라 처음처럼 첫 부위로 열린다. */
     let woPartPick = null;
+    let woView = 'today';      // 'today' | 'month'
+    let woMonth = '';          // 월간 보기가 보고 있는 달 (YYYY-MM)
     const woTimers = {};        // 문서 id → 저장 디바운스 타이머
     const woPlanOpen = new Set();   // '오늘 예정'에서 ± 조정을 펼쳐둔 항목
 
@@ -7983,8 +8024,12 @@ fetched : ${hlEsc(JSON.stringify(raw.fetched) || 'undefined')}</div>`;
        11/1 을 보면서 '오늘 2개'라고 적혀 있으면 어느 날 이야기인지 알 수 없다.
        무슨 날을 세고 있는지는 바로 위 날짜 머리줄이 말한다. */
     function woPartBarHtml() {
+        /* 월간 보기에서는 '오늘 몇 개'가 맞는 말이 아니다 — 한 달을 보는 화면이다.
+           그 달에 한 번이라도 한 기구 수로 센다(날짜를 골라 볼 때 그날로 세는 것과 같은 결). */
+        const month = (woView === 'month');
         const day = woFilterDate || todayStr();
-        const on = it => it.dates.indexOf(day) >= 0;
+        const on = month ? (it => it.dates.some(d => d.substring(0, 7) === woMonth))
+                         : (it => it.dates.indexOf(day) >= 0);
         const total = woItems.length, totalOn = woItems.filter(on).length;
         const btn = (key, label, n, m) =>
             `<button type="button" class="wo-part-btn${woPartPick === key ? ' on' : ''}${n ? ' did' : ''}"`
@@ -8005,11 +8050,136 @@ fetched : ${hlEsc(JSON.stringify(raw.fetched) || 'undefined')}</div>`;
         woPartPick = key;
         woRenderList();
     };
+    window.woSetView = function (v) {
+        woView = v;
+        if (!woMonth) woMonth = todayStr().substring(0, 7);
+        document.querySelectorAll('[data-woview]').forEach(b => b.classList.toggle('active', b.dataset.woview === v));
+        document.getElementById('woViewToday').style.display = (v === 'today') ? '' : 'none';
+        document.getElementById('woViewMonth').style.display = (v === 'month') ? '' : 'none';
+        woRenderList();
+    };
+    window.woMoveMonth = function (n) {
+        const m = /^(\d{4})-(\d{2})$/.exec(woMonth);
+        if (!m) return;
+        const d = new Date(Date.UTC(+m[1], +m[2] - 1 + n, 1));
+        const next = `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}`;
+        if (next > todayStr().substring(0, 7)) return;     // 앞 달은 볼 것이 없다
+        woMonth = next;
+        woRenderList();
+    };
+    window.woGoThisMonth = function () { woMonth = todayStr().substring(0, 7); woRenderList(); };
+    /* 격자의 날짜 머리글을 누르면 그날 모아보기로 넘어간다.
+       '그날 뭘 했더라'를 월간에서 또 보여주면 같은 것을 두 군데 그리게 되므로,
+       이미 있는 날짜별 모아보기로 넘겨 둘이 겹치지 않고 이어지게 했다. */
+    window.woOpenDay = function (ds) {
+        woFilterDate = ds;
+        woSetView('today');
+    };
+
+    /* ── 월간 보기 (기구별 격자) ──────────────────────────────────
+       어느 기구를 언제 했는지 한 달치를 한눈에 — 로테이션을 보는 화면이다.
+       세로 기구, 가로 날짜. 표는 루틴 월간 보기와 같은 모양(.rt-cal*)을 쓴다.
+
+       줄 순서는 이름순으로 고정한다. 많이 한 순으로 하면 달을 오갈 때마다 줄이 춤춰서
+       같은 기구를 눈으로 따라가기 어렵다. 많이 했는지는 오른쪽 합계 열이 말한다.
+
+       ⚠ 기구마다 날짜를 최근 WO_MAX_DATES(10)개까지만 들고 있다. 한 달에 그보다 자주 한
+         기구는 그달 앞쪽 날짜가 저장돼 있지 않아 빈 칸으로 보인다. 그런 줄은 합계에 '+'를
+         붙이고 표 아래에 한 줄로 밝힌다 — 안 적으면 '안 한 날'로 잘못 읽힌다. */
+    function woMonthDays(mo) {
+        const m = /^(\d{4})-(\d{2})$/.exec(mo);
+        return m ? new Date(Date.UTC(+m[1], +m[2], 0)).getUTCDate() : 30;
+    }
+    function woRenderMonth() {
+        const root = document.getElementById('woParts');
+        const mo = woMonth, total = woMonthDays(mo);
+        const m = /^(\d{4})-(\d{2})$/.exec(mo);
+        document.getElementById('woMonthLabel').textContent = m ? `${+m[1]}년 ${+m[2]}월` : mo;
+        document.getElementById('woNextMonth').disabled = mo >= todayStr().substring(0, 7);
+
+        const inMonth = it => it.dates.filter(d => d.substring(0, 7) === mo);
+        const parts = (woPartPick === '*' || woPartList().indexOf(woPartPick) < 0)
+            ? woPartList() : [woPartPick];
+        const rows = woItems.filter(it => parts.indexOf(it.part || '기타') >= 0)
+            .sort((a, b) => a.machine.localeCompare(b.machine, 'ko'));
+
+        // 머리글 — 누르면 그날 모아보기로 넘어간다
+        const pad = n => String(n).padStart(2, '0');
+        const head = [];
+        for (let d = 1; d <= total; d++) {
+            const ds = `${mo}-${pad(d)}`;
+            const wd = rtWeekday(ds);
+            head.push(`<th class="rt-cal-day${(wd === '토' || wd === '일') ? ' wk' : ''}">`
+                + `<button type="button" class="wo-cal-day" onclick="woOpenDay('${hlAttr(ds)}')"`
+                + ` title="${hlAttr(rtDateLabel(ds) + ' · 눌러서 그날 한 것만 보기')}">${d}</button></th>`);
+        }
+
+        const perDay = new Array(total + 1).fill(0);
+        let cut = false, totalHits = 0;
+        const rowHtml = it => {
+            const mine = inMonth(it);
+            const oldest = it.dates.length ? it.dates[it.dates.length - 1] : '';
+            // 10개가 꽉 찼고 가장 오래된 기록이 이 달 1일보다 뒤면, 그 앞은 잘려 나갔을 수 있다
+            const trimmed = it.dates.length >= WO_MAX_DATES && oldest > `${mo}-01`;
+            if (trimmed) cut = true;
+            const cells = [];
+            for (let d = 1; d <= total; d++) {
+                const ds = `${mo}-${pad(d)}`;
+                const on = mine.indexOf(ds) >= 0;
+                if (on) { perDay[d]++; totalHits++; }
+                const future = ds > todayStr();
+                cells.push(`<td class="rt-cell-wrap"><span class="rt-cell${on ? ' on' : ''}${future ? ' void' : ''}"`
+                    + ` title="${hlAttr(it.machine + ' · ' + rtDateLabel(ds) + ' · ' + (on ? '함' : future ? '앞날' : '안 함'))}"></span></td>`);
+            }
+            return `<tr data-id="${hlAttr(it.id)}">`
+                + `<th class="rt-cal-name" title="${hlAttr(it.machine)}">${hlEsc(it.machine)}</th>`
+                + cells.join('')
+                + `<td class="wo-cal-sum${mine.length ? '' : ' none'}"${trimmed
+                    ? ` title="${hlAttr('날짜를 최근 ' + WO_MAX_DATES + '개까지만 남기므로 그 앞은 비어 보일 수 있습니다')}"` : ''}>`
+                + `${mine.length}회${trimmed ? '<i>+</i>' : ''}</td></tr>`;
+        };
+        const body = parts.map(pt => {
+            const mineRows = rows.filter(it => (it.part || '기타') === pt);
+            if (!mineRows.length) return '';
+            const one = (parts.length === 1);
+            const head2 = one ? '' : `<tr class="rt-cal-group"><th class="rt-cal-name">${hlEsc(pt)}</th>`
+                + `<td class="rt-cal-groupfill" colspan="${total}"></td><td class="wo-cal-sum"></td></tr>`;
+            return head2 + mineRows.map(rowHtml).join('');
+        }).join('');
+
+        if (!body) {
+            document.getElementById('woMonthSub').textContent = '';
+            root.innerHTML = woPartBarHtml()
+                + `<div class="wo-empty">${woItems.length ? '이 부위에 기구가 없습니다.' : '기구가 아직 없습니다.'}</div>`;
+            return;
+        }
+        const daysOn = perDay.filter(n => n > 0).length;
+        document.getElementById('woMonthSub').textContent =
+            `운동한 날 ${daysOn}일 · 기구 ${totalHits}번`;
+
+        // 날짜별 합계 — 그날 몇 개 했나 (홈트 5+ 조건을 눈으로 세는 데도 쓰인다)
+        const foot = [];
+        for (let d = 1; d <= total; d++) {
+            foot.push(`<td class="wo-cal-n${perDay[d] ? '' : ' zero'}">${perDay[d] || '·'}</td>`);
+        }
+
+        root.innerHTML = woPartBarHtml()
+            + `<div class="rt-cal-wrap"><table class="rt-cal">
+                <thead><tr><th class="rt-cal-name">기구</th>${head.join('')}<th class="wo-cal-sum">합계</th></tr></thead>
+                <tbody>${body}</tbody>
+                <tfoot><tr><th class="rt-cal-name">그날 개수</th>${foot.join('')}<td class="wo-cal-sum">${totalHits}</td></tr></tfoot>
+            </table></div>`
+            + `<div class="pu-note">날짜를 누르면 그날 한 것만 모아 봅니다.`
+            + (cut ? ` · 합계에 <b>+</b>가 붙은 기구는 날짜를 최근 ${WO_MAX_DATES}개까지만 남기므로,`
+                   + ` 그보다 자주 한 달은 앞쪽 날짜가 비어 보일 수 있습니다.` : '')
+            + `</div>`;
+    }
 
     function woRenderList() {
         woBuildDateColors();
         woRenderLegend();
         woRenderPlan();
+        if (woView === 'month') { woRenderMonth(); return; }   // 월간은 같은 자리에 격자를 그린다
         const root = document.getElementById('woParts');
         const pick = woFilterDate;
         const pool = pick ? woItems.filter(it => it.dates.indexOf(pick) >= 0) : woItems;
@@ -8074,6 +8244,7 @@ fetched : ${hlEsc(JSON.stringify(raw.fetched) || 'undefined')}</div>`;
     // '오늘'을 켜고 끄면 날짜 색 순위가 바뀌므로 범례와 모든 카드를 다시 칠한다.
     // 다만 정렬은 건드리지 않는다 — 손가락 밑에서 카드가 움직이면 정신없다.
     function woRepaintAll() {
+        if (woView === 'month') { woRenderList(); return; }    // 월간은 격자를 통째로 다시 그린다
         woBuildDateColors();
         woRenderLegend();
         woRenderPlan();
