@@ -37,6 +37,15 @@ function mergeInto(dst, patch, path, viol) {
     });
 }
 
+/* 쓰기를 일부러 실패시키는 스위치. true 면 전부, 컬렉션 이름(또는 이름 배열)이면 그것만.
+   한쪽 저장이 실패해도 다른 쪽은 저장되는지 같은 것을 가려 보려고 둔다. */
+function failFor(col) {
+    const f = window.__fsFail;
+    if (!f) return false;
+    if (f === true) return true;
+    return Array.isArray(f) ? f.indexOf(col) >= 0 : f === col;
+}
+
 // firebase-app.js 의 initializeApp 도 여기서 함께 내보낸다(세 모듈을 한 파일로 끼워도 되게)
 export function initializeApp() { return {}; }
 export function getFirestore() { return { __db: true }; }
@@ -70,7 +79,7 @@ export async function getDoc(ref) {
     return { id: ref.__id, exists: () => v !== undefined, data: () => clone(v) };
 }
 export async function setDoc(ref, data, opts) {
-    if (window.__fsFail) throw new Error('permission-denied (가짜 Firestore: 실패 시험)');
+    if (failFor(ref.__col)) throw new Error('permission-denied (가짜 Firestore: 실패 시험)');
     const viol = [];
     const c = store[ref.__col] || (store[ref.__col] = {});
     if (opts && opts.merge) {
@@ -84,7 +93,7 @@ export async function setDoc(ref, data, opts) {
     if (viol.length) window.__fsViolations.push(...viol);
 }
 export async function updateDoc(ref, data) {
-    if (window.__fsFail) throw new Error('permission-denied (가짜 Firestore: 실패 시험)');
+    if (failFor(ref.__col)) throw new Error('permission-denied (가짜 Firestore: 실패 시험)');
     const viol = [];
     const c = store[ref.__col] || (store[ref.__col] = {});
     if (!c[ref.__id]) c[ref.__id] = {};
@@ -93,14 +102,14 @@ export async function updateDoc(ref, data) {
     if (viol.length) window.__fsViolations.push(...viol);
 }
 export async function addDoc(col, data) {
-    if (window.__fsFail) throw new Error('permission-denied (가짜 Firestore: 실패 시험)');
+    if (failFor(col.__col)) throw new Error('permission-denied (가짜 Firestore: 실패 시험)');
     const id = 'fake' + (nextId++);
     (store[col.__col] || (store[col.__col] = {}))[id] = clone(data);
     log.push({ op: 'addDoc', col: col.__col, id, data: clone(data) });
     return { id };
 }
 export async function deleteDoc(ref) {
-    if (window.__fsFail) throw new Error('permission-denied (가짜 Firestore: 실패 시험)');
+    if (failFor(ref.__col)) throw new Error('permission-denied (가짜 Firestore: 실패 시험)');
     delete (store[ref.__col] || {})[ref.__id];
     log.push({ op: 'deleteDoc', col: ref.__col, id: ref.__id });
 }

@@ -57,6 +57,7 @@ window.__fsSeed = {
 | `__fs.clearLog()` | 로그 비우기 |
 | `__fs.violations()` | 빈 맵으로 덮어쓴 자리 (아래 규칙 참고) |
 | `window.__fsFail = true` | 이후 모든 쓰기가 실패 — 저장 실패 경로를 시험할 때 |
+| `window.__fsFail = 'routineLogs'` | 그 컬렉션의 쓰기만 실패 (이름 배열도 됩니다). 한쪽만 실패했을 때 다른 쪽은 저장되는지 가려 볼 때 |
 
 ## 재현하는 규칙
 
