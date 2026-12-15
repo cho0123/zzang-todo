@@ -1129,6 +1129,10 @@
         .ly-item-title { font-size: 14px; font-weight: 700; color: var(--zm-ink); word-break: break-word; }
         .ly-item-meta { margin-top: 3px; font-family: var(--font-num); font-size: 11px; color: var(--zm-muted); }
         .ly-item.off .ly-item-title { color: var(--zm-muted); font-weight: 600; }
+        /* 저장 전의 새 곡 — 고른 줄이되 아직 목록의 식구가 아니다. 왼쪽 금을 점선으로 끊어
+           '자리는 잡았으나 아직 아님'이 생김새로 읽히게 한다. 누를 것이 없으니 손가락 모양도 뺀다. */
+        .ly-item.ly-item-draft { cursor: default; border-left-style: dashed; }
+        .ly-item.ly-item-draft:hover { background: var(--zm-bg); }
 
         /* 목록 머리 아래 거르개. 새 곡 버튼보다 눈에 덜 띄게 둔다. */
         .ly-filters { display: flex; flex-wrap: wrap; gap: 4px; padding: 8px 10px;
@@ -8746,6 +8750,10 @@ fetched : ${hlEsc(JSON.stringify(raw.fetched) || 'undefined')}</div>`;
     let lyMemoSaving = false;
     let lyMemoTimer = null;
     let lyFilter = 'work';       // 곡 목록 거르개: 'all' | 'work' | 'released' | 'draft'
+    /* 아직 문서가 없는 새 곡을 쓰는 중인가. '새 곡'을 누르면 빈 편집 화면만 열고,
+       제목·가사·메모 중 하나라도 적혀 저장될 때 비로소 문서를 만든다. 눌러만 보고
+       지나간 곡이 (제목 없음)으로 목록에 쌓이지 않게 한다. */
+    let lyDraft = false;
 
     /* ── 곡 상태 ───────────────────────────────────────────────────
        work(작업 중) · released(발매) · draft(습작) 셋뿐이다. '가사 완료' 같은 중간 단계는
@@ -8787,7 +8795,7 @@ fetched : ${hlEsc(JSON.stringify(raw.fetched) || 'undefined')}</div>`;
 
     // 로그아웃 시 캐시 비우기 (다른 계정으로 다시 들어올 수 있다)
     function lyReset() {
-        lySongs = []; lyCurrentId = null; lyLoaded = false; lyFilter = 'work';
+        lySongs = []; lyCurrentId = null; lyLoaded = false; lyFilter = 'work'; lyDraft = false;
         lyDirty = false; lyMemoDirty = false; lyMemoLoaded = false;
         lyMemos = []; lyMemoId = null; lyMemoSaved = ''; lyMemoTitleSaved = '';
         if (lyMemoTimer) { clearTimeout(lyMemoTimer); lyMemoTimer = null; }
@@ -8820,14 +8828,20 @@ fetched : ${hlEsc(JSON.stringify(raw.fetched) || 'undefined')}</div>`;
             b.classList.toggle('dirty', b.dataset.lyview === 'song' ? lyDirty : lyMemoDirty);
         });
     }
+    /* 고친 것이 없을 때 뭐라고 적어 둘지 — 새 곡은 '아직 저장 전'임을 늘 보이게 한다. */
+    function lyRestState() {
+        if (lyDraft) return '아직 저장하지 않은 새 곡';
+        const s = lyFindSong(lyCurrentId);
+        return (s && s.updatedAt) ? `저장됨 ${lyStamp(s.updatedAt)}` : '';
+    }
+
     function lyMarkDirty(on) {
         lyDirty = on;
         const btn = lyEl('lySaveBtn');
-        if (btn) btn.disabled = !on || lySaving;
-        if (!lySaving) {
-            const s = lyFindSong(lyCurrentId);
-            lySetState(on ? '저장 안 됨' : (s && s.updatedAt ? `저장됨 ${lyStamp(s.updatedAt)}` : ''), on ? 'dirty' : '');
-        }
+        /* 새 곡은 아직 아무것도 안 적었어도 저장을 누를 수 있게 둔다 — 눌러야
+           '제목이나 가사를 적어주세요'를 보고 무엇이 모자란지 안다. */
+        if (btn) btn.disabled = (!on && !lyDraft) || lySaving;
+        if (!lySaving) lySetState(on ? '저장 안 됨' : lyRestState(), on ? 'dirty' : '');
         lyPaintDots();
     }
 
@@ -8876,14 +8890,24 @@ fetched : ${hlEsc(JSON.stringify(raw.fetched) || 'undefined')}</div>`;
                         onclick="lySetFilter('${o.k}')">${o.label} ${n[o.k]}</button>`).join('');
         }
         const rows = lySongs.filter(x => lyFilter === 'all' || lyStatus(x) === lyFilter || x.id === lyCurrentId);
+        /* 곡 수는 저장된 문서만 센다 — 아직 만들지 않은 새 곡을 끼워 세면 있지도 않은
+           곡이 있는 것처럼 보인다. 대신 그 줄은 생김새로 '아직 아님'이 드러나게 둔다. */
         if (cnt) cnt.textContent = lySongs.length ? `(${rows.length}/${lySongs.length})` : '';
+        /* 저장 전의 새 곡 — 거르개와 상관없이 맨 위에, 고른 모양으로 둔다.
+           목록에서 아무것도 안 골라진 상태로 두면 지금 어디를 쓰고 있는지 알 수 없다. */
+        const draftRow = lyDraft
+            ? `<div class="ly-item on ly-item-draft">
+                   <div class="ly-item-title">새 곡<span class="ly-tag draft">저장 전</span></div>
+                   <div class="ly-item-meta">아직 목록에 없습니다 — 저장하면 들어갑니다</div>
+               </div>`
+            : '';
         if (!rows.length) {
-            wrap.innerHTML = lySongs.length
+            wrap.innerHTML = draftRow + (lySongs.length
                 ? `<div class="ly-empty">‘${lyStatusLabel(lyFilter)}’인 곡이 없습니다.<br>위 ‘전체’를 눌러보세요.</div>`
-                : '<div class="ly-empty">아직 곡이 없습니다.<br>위 ‘새 곡’으로 시작해보세요.</div>';
+                : (lyDraft ? '' : '<div class="ly-empty">아직 곡이 없습니다.<br>위 ‘새 곡’으로 시작해보세요.</div>'));
             return;
         }
-        wrap.innerHTML = rows.map(s => {
+        wrap.innerHTML = draftRow + rows.map(s => {
             const st = lyStatus(s);
             /* 작업 중은 표를 달지 않는다 — 기본값이라 모든 줄에 붙으면 읽을 것이 늘기만 한다.
                다만 거르개에 맞지 않는데 '편집 중'이라 남은 줄에는 꼭 단다. 안 그러면
@@ -8910,8 +8934,9 @@ fetched : ${hlEsc(JSON.stringify(raw.fetched) || 'undefined')}</div>`;
     }
 
     window.lyOpenSong = function (id, skipGuard) {
-        if (id === lyCurrentId) return;
+        if (id === lyCurrentId && !lyDraft) return;
         if (!skipGuard && !lyConfirmLeave()) return;
+        lyDraft = false;                   // 쓰던 새 곡은 여기서 접힌다 (경고는 위에서 이미 걸렸다)
         lyCurrentId = id;
         lyMarkDirty(false);
         lyPaintEditor();
@@ -8921,15 +8946,15 @@ fetched : ${hlEsc(JSON.stringify(raw.fetched) || 'undefined')}</div>`;
     function lyPaintEditor() {
         const s = lyFindSong(lyCurrentId), main = lyEl('lyMain');
         if (!main) return;
-        main.style.display = s ? '' : 'none';
-        if (!s) { lySetState(''); lyPaintMemoMark(); return; }
-        lyEl('lyTitle').value = s.title || '';
-        lyEl('lyBody').value = s.body || '';
+        main.style.display = (s || lyDraft) ? '' : 'none';
+        if (!s && !lyDraft) { lySetState(''); lyPaintMemoMark(); return; }
+        lyEl('lyTitle').value = s ? (s.title || '') : '';
+        lyEl('lyBody').value = s ? (s.body || '') : '';
         // 예전 문서에는 memo 가 없다 — 읽는 자리에서 빈 값으로 본다(문서는 손대지 않는다)
-        lyEl('lySongMemo').value = s.memo || '';
-        lyPaintStatus(s);
+        lyEl('lySongMemo').value = s ? (s.memo || '') : '';
+        lyPaintStatus(s);                  // s 가 없으면(새 곡) 상태 버튼을 잠근 모양으로
         lyPaintMemoMark();                 // 곡이 바뀌었으니 그 곡 기준으로 다시 본다
-        lySetState(s.updatedAt ? `저장됨 ${lyStamp(s.updatedAt)}` : '');
+        lySetState(lyRestState());
         lySetMode(lyMode);
     }
 
@@ -9032,11 +9057,18 @@ fetched : ${hlEsc(JSON.stringify(raw.fetched) || 'undefined')}</div>`;
        (다시 저장을 누르면 그대로 올라가야 한다). */
     window.lySaveSong = async function () {
         const s = lyFindSong(lyCurrentId);
-        if (!s || lySaving) return;
+        if ((!s && !lyDraft) || lySaving) return;
         const title = lyEl('lyTitle').value.trim();
         const body = lyEl('lyBody').value;
         const memo = lyEl('lySongMemo').value;
         const now = Date.now();
+
+        /* 아무것도 적지 않은 새 곡은 문서를 만들지 않는다 — 빈 곡이 쌓이는 것이
+           이 바꿈의 까닭이다. 조용히 넘기지 않고 무엇이 모자란지 적어 준다. */
+        if (!s && !title && !body.trim() && !memo.trim()) {
+            lySetState('제목이나 가사를 적어주세요', 'fail');
+            return;
+        }
 
         lySaving = true;
         lyEl('lySaveBtn').disabled = true;
@@ -9044,14 +9076,26 @@ fetched : ${hlEsc(JSON.stringify(raw.fetched) || 'undefined')}</div>`;
         try {
             /* 상태·발매일은 여기서 쓰지 않는다 — 제 칩으로 그때그때 저장되고,
                예전 active 도 건드리지 않는다(읽는 자리에서만 옮겨 본다). */
-            await setDoc(doc(db, LYRICS_COLLECTION, s.id),
-                { title, body, memo, updatedAt: now }, { merge: true });
-            s.title = title; s.body = body; s.memo = memo; s.updatedAt = now;
+            if (s) {
+                await setDoc(doc(db, LYRICS_COLLECTION, s.id),
+                    { title, body, memo, updatedAt: now }, { merge: true });
+                s.title = title; s.body = body; s.memo = memo; s.updatedAt = now;
+            } else {
+                // 새 곡이 문서가 되는 자리. 상태는 '작업 중'으로 태어난다.
+                const rec = { title, body, memo, status: 'work', releaseDate: '',
+                              createdAt: now, updatedAt: now };
+                const ref = await addDoc(collection(db, LYRICS_COLLECTION), rec);
+                lySongs.unshift(Object.assign({ id: ref.id }, rec));
+                lyCurrentId = ref.id;
+                lyDraft = false;
+                lyPaintStatus(lyFindSong(lyCurrentId));   // 잠가 뒀던 상태 버튼을 푼다
+            }
             lySaving = false;
             lyMarkDirty(false);
             lySortSongs();
             lyRenderList();
             if (lyMode === 'final') lyRenderFinal();
+            if (lyMode === 'confirm') lyRenderConfirm();
         } catch (e) {
             console.error('가사 저장 실패:', e);
             lySaving = false;
@@ -9063,23 +9107,17 @@ fetched : ${hlEsc(JSON.stringify(raw.fetched) || 'undefined')}</div>`;
         }
     };
 
-    window.lyNewSong = async function () {
+    /* 빈 편집 화면만 연다. 문서는 저장할 때 만든다 — 누르기만 하고 지나간 곡이
+       (제목 없음)으로 목록에 쌓이던 것을 막는다. 쓰기를 보내지 않으니 실패할 일도 없다. */
+    window.lyNewSong = function () {
         if (!lyConfirmLeave()) return;
-        const now = Date.now();
-        try {
-            const ref = await addDoc(collection(db, LYRICS_COLLECTION),
-                { title: '', body: '', memo: '', status: 'work', releaseDate: '', createdAt: now, updatedAt: now });
-            lySongs.unshift({ id: ref.id, title: '', body: '', memo: '', status: 'work', releaseDate: '', createdAt: now, updatedAt: now });
-            lyCurrentId = ref.id;
-            lyMarkDirty(false);
-            lyRenderList();
-            lyPaintEditor();
-            lySetMode('work');
-            const t = lyEl('lyTitle'); if (t) t.focus();
-        } catch (e) {
-            console.error('곡 추가 실패:', e);
-            alert('새 곡을 만들지 못했습니다. 잠시 후 다시 시도해주세요.');
-        }
+        lyCurrentId = null;
+        lyDraft = true;
+        lyMode = 'work';
+        lyMarkDirty(false);
+        lyRenderList();
+        lyPaintEditor();
+        const t = lyEl('lyTitle'); if (t) t.focus();
     };
 
     /* ── 상태 바꾸기 ──────────────────────────────────────────────
@@ -9116,10 +9154,14 @@ fetched : ${hlEsc(JSON.stringify(raw.fetched) || 'undefined')}</div>`;
         const st = lyStatus(s);
         /* 버튼은 발매·습작 둘뿐이다. 작업 중은 '아무것도 아님'이라 제 버튼을 두면
            셋 다 눌러 끄는 꼴이 되므로, 눌린 버튼을 다시 눌러 푸는 것으로 돌아간다. */
+        /* 저장 전의 새 곡은 쓸 문서가 없다 — 눌러도 보낼 곳이 없으므로 잠가 둔다.
+           새 곡은 어차피 '작업 중'으로 태어나고, 저장한 뒤에 바꾸면 된다. */
+        const locked = !s;
         box.innerHTML = LY_STATUS.filter(o => o.k !== 'work').map(o =>
-            `<button type="button" class="ly-btn${o.k === st ? ' on' : ''}"
+            `<button type="button" class="ly-btn${o.k === st ? ' on' : ''}"${locked ? ' disabled' : ''}
                     aria-pressed="${o.k === st}"
-                    title="${o.k === st ? '다시 누르면 작업 중으로 돌아갑니다' : lyStatusLabel(o.k) + '로 바꿉니다'}"
+                    title="${locked ? '저장한 뒤에 바꿀 수 있습니다'
+                        : (o.k === st ? '다시 누르면 작업 중으로 돌아갑니다' : lyStatusLabel(o.k) + '로 바꿉니다')}"
                     onclick="lySetStatus('${o.k}')">${o.label}</button>`).join('');
         /* 제목 옆에는 세 상태를 모두 보인다 — 목록과 달리 한 곡만 보는 자리라
            비워 두면 '작업 중'인지 '아직 안 그려졌는지' 알 수 없다. */
@@ -9127,7 +9169,7 @@ fetched : ${hlEsc(JSON.stringify(raw.fetched) || 'undefined')}</div>`;
         if (date) {
             // 발매일은 발매일 때만 묻는다. 비워둬도 되고, 나중에 '올해 몇 곡 냈나'를 셀 때 쓴다.
             date.style.display = (st === 'released') ? '' : 'none';
-            date.value = s.releaseDate || '';
+            date.value = (s && s.releaseDate) || '';   // 저장 전의 새 곡은 s 가 없다
         }
     }
 
@@ -9154,7 +9196,19 @@ fetched : ${hlEsc(JSON.stringify(raw.fetched) || 'undefined')}</div>`;
        지우지 않고 치우는 길('습작' 상태)이 있다는 것도 같이 알려 실수로 지우지 않게 한다. */
     window.lyDeleteSong = async function () {
         const s = lyFindSong(lyCurrentId);
-        if (!s) return;
+        /* 저장 전의 새 곡은 지울 문서가 없다 — 쓰기를 보내지 않고 그냥 접는다.
+           적은 것이 있으면 버리기 전에 묻는다. */
+        if (!s) {
+            if (!lyDraft) return;
+            if (lyDirty && !confirm('새 곡에 적은 내용을 버립니다.\n저장하지 않았으므로 되돌릴 수 없습니다.\n\n버릴까요?')) return;
+            lyDraft = false;
+            lyDirty = false;
+            const next = lySongs.filter(x => lyStatus(x) !== 'draft')[0] || lySongs[0];
+            lyRenderList();
+            if (next) lyOpenSong(next.id, true); else lyPaintEditor();
+            lyPaintDots();
+            return;
+        }
         const name = s.title || '(제목 없음)';
         const lines = (s.body || '').split('\n').filter(l => l.trim()).length;
         if (!confirm(`‘${name}’을(를) 완전히 삭제합니다.\n내용 ${lines}줄이 함께 사라지고 되돌릴 수 없습니다.\n\n`
@@ -9373,6 +9427,17 @@ fetched : ${hlEsc(JSON.stringify(raw.fetched) || 'undefined')}</div>`;
 
     window.lySetView = function (v) {
         if (v === lyView) return;
+        /* 저장 전의 새 곡은 돌아올 줄이 목록에 없다 — 떠나면 접힌다. 적은 것이 있으면
+           기존 '저장 안 된 내용' 경고를 그대로 태워서, 모르는 사이 사라지지 않게 한다.
+           이미 저장된 곡은 지금처럼 그대로 둔다(칸에 글이 남아 있어 잃을 것이 없다). */
+        if (lyView === 'song' && lyDraft) {
+            if (!lyConfirmLeave()) return;
+            lyDraft = false;
+            lyMarkDirty(false);
+            const next = lySongs.filter(x => lyStatus(x) !== 'draft')[0] || lySongs[0];
+            if (next) lyOpenSong(next.id, true); else lyPaintEditor();
+            lyRenderList();
+        }
         if (lyView === 'memo') lyFlushMemo();          // 메모를 떠날 때는 먼저 저장
         lyView = v;
         document.querySelectorAll('[data-lyview]').forEach(b => b.classList.toggle('active', b.dataset.lyview === v));
