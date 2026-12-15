@@ -1229,6 +1229,23 @@
         .ly-fg.blank { padding: 4px 14px; }
         .ly-final-note { margin-top: 8px; font-size: 11px; color: var(--zm-muted-2); line-height: 1.7; }
 
+        /* 컨펌용 — 가사 줄 아래에 번역을 붙여 남에게 보여주는 판.
+           가사와 번역은 '색'과 '붙어 있음'으로 가른다. 들여쓰기는 쓰지 않는다 —
+           CSS 로 넣으면 복사에 따라오지 않아 화면과 결과가 어긋나고, 공백 문자로 넣으면
+           받아 보는 쪽 글이 들쭉날쭉해진다. 여기서는 복사본이 화면과 글자까지 같아야 한다. */
+        .ly-cf { padding: 5px 14px 1px; }
+        .ly-cf-text { font-size: 15px; line-height: 1.8; color: var(--zm-text);
+            word-break: break-word; white-space: pre-wrap; }
+        /* 번역 줄 — 한 단계 죽인 색에 조금 작게, 그리고 제 가사 줄에 바짝 붙인다.
+           떨어진 거리로도 '이 줄은 윗줄에 딸린 것'이 읽힌다. */
+        .ly-cf.tr { padding: 0 14px 5px; }
+        .ly-cf.tr .ly-cf-text { font-size: 14px; color: var(--zm-muted-3); }
+        /* 위에 가사가 없는 번역 줄 — 자리가 어긋났다는 것이 보이게 왼쪽에 금을 긋는다 */
+        .ly-cf.orphan { padding-top: 5px; border-left: 2px solid var(--zm-border); }
+        .ly-cf.head { padding: 10px 14px 4px; }
+        .ly-cf.head .ly-cf-text { font-family: var(--font-num); font-size: 12px; font-weight: 700; color: var(--zm-muted); }
+        .ly-cf.blank { padding: 4px 14px; }
+
         /* 메모 본문 — 구조 없는 긴 칸 */
         .ly-memo { width: 100%; min-height: 520px; resize: vertical; padding: 14px; box-sizing: border-box;
             font-family: var(--font-body); font-size: 15px; line-height: 1.9; color: var(--zm-text);
@@ -2433,6 +2450,7 @@
 
                 <div class="ly-modes">
                     <button type="button" class="ly-viewbtn active" data-lymode="work" onclick="lySetMode('work')">작업판</button>
+                    <button type="button" class="ly-viewbtn" data-lymode="confirm" onclick="lySetMode('confirm')">컨펌용</button>
                     <button type="button" class="ly-viewbtn" data-lymode="final" onclick="lySetMode('final')">최종본</button>
                     <button type="button" class="ly-viewbtn" data-lymode="memo" onclick="lySetMode('memo')">메모</button>
                 </div>
@@ -2441,7 +2459,7 @@
                 <div id="lyWork">
                     <textarea class="ly-body" id="lyBody" spellcheck="false" autocomplete="off"
                               autocorrect="off" autocapitalize="off"
-                              placeholder="가이드 가사를 한 줄씩 넣고, 그 아래에 - 로 시작하는 줄을 쌓아갑니다.&#10;&#10;[Verse 1]&#10;Shining through the night&#10;- 샤이닝 쓰루 더 나이트&#10;- 빛나는 밤을 지나&#10;-* 눈부신 밤을 건너"></textarea>
+                              placeholder="- 로 시작하면 가사입니다. 최종본과 컨펌용에 나갑니다.&#10;* 로 시작하면 바로 윗줄의 번역입니다. 컨펌용에만 나갑니다.&#10;대괄호 줄은 구간 표시, 그 밖의 줄은 작업 메모라 어디에도 나가지 않습니다.&#10;&#10;[Verse 1]&#10;- Some nights the world feels too heavy to hold&#10;* 어떤 밤엔 이 세상이 버거울 만큼 무거워"></textarea>
                 </div>
 
                 <!-- 곡 메모 — 이 곡에만 딸린 메모. 메모 모음(아래 뷰)과 다른 칸이고
@@ -2455,6 +2473,12 @@
                 </div>
 
                 <!-- 최종본 -->
+                <!-- 컨펌용 — 가사 줄과 그 번역(*)만 내보낸다. 작업판 본문은 건드리지 않는다. -->
+                <div id="lyConfirmWrap" style="display:none">
+                    <div class="ly-final" id="lyConfirm"></div>
+                    <div class="ly-final-note" id="lyConfirmNote"></div>
+                </div>
+
                 <div id="lyFinalWrap" style="display:none">
                     <div class="ly-final" id="lyFinal"></div>
                     <div class="ly-final-note" id="lyFinalNote"></div>
@@ -8637,6 +8661,74 @@ fetched : ${hlEsc(JSON.stringify(raw.fetched) || 'undefined')}</div>`;
         return lyFinalBlocks(body).items.map(i => i.text).join('\n');
     }
 
+    /* ── 컨펌용 ────────────────────────────────────────────────────
+       영어 가사를 남에게 보일 때 줄마다 번역을 붙여 주는 판이다.
+       최종본 규칙은 손대지 않는다 — 별표(*)는 대시로 시작하지 않으므로
+       최종본에서는 지금 규칙 그대로 '작업 메모'로 빠진다. 여기서만 읽는다.
+
+       대시 줄(-) = 가사, 별표 줄(*) = 바로 위 가사의 번역, 대괄호 = 구간(최종본과 같은 판정),
+       그 밖은 뺀다. 예전 채택 표시 '-*' 는 대시로 시작하니 그대로 가사다. */
+    const LY_STAR = /^\s*\*/;
+    const LY_STAR_RE = /^\s*\*[ \t]?([\s\S]*)$/;
+
+    function lyConfirmBlocks(body) {
+        const src = String(body == null ? '' : body).split('\n');
+        const secs = [];
+        let cur = null, last = null, dropped = 0, memo = 0, trimmed = 0, orphan = 0;
+        const ensure = () => { if (!cur) { cur = { head: null, raw: null, items: [] }; secs.push(cur); } return cur; };
+        src.forEach(raw => {
+            if (LY_BLANK.test(raw)) return;
+            if (LY_BRACKET.test(raw)) {
+                const sec = lySectionHead(raw);
+                if (sec) { cur = { head: sec.text, raw: sec.trimmed ? raw : null, items: [] };
+                           secs.push(cur); last = null; if (sec.trimmed) trimmed++; }
+                else dropped++;
+                return;
+            }
+            if (LY_DASH.test(raw)) {                        // 가사
+                const m = LY_DASH_RE.exec(raw);
+                const text = m ? m[1] : raw;
+                if (!text.trim()) { memo++; last = null; return; }
+                last = { text: text, tr: [] };
+                ensure().items.push(last);
+                return;
+            }
+            if (LY_STAR.test(raw)) {                        // 번역
+                const m = LY_STAR_RE.exec(raw);
+                const text = m ? m[1] : raw;
+                if (!text.trim()) { memo++; return; }
+                /* 위에 가사가 없는 별표 줄도 버리지 않고 내보낸다 — 조용히 빼면
+                   무엇이 빠졌는지 알 길이 없다. 자리가 어긋났다는 표만 달아 둔다. */
+                if (last) last.tr.push(text);
+                else { ensure().items.push({ text: null, tr: [text] }); orphan++; }
+                return;
+            }
+            memo++;                                          // 그 밖 = 작업 메모
+        });
+
+        const items = [];
+        let lines = 0, trs = 0;
+        secs.forEach(sec => {
+            if (!sec.head && !sec.items.length) return;
+            if (items.length) items.push({ kind: 'gap', text: '' });
+            if (sec.head) items.push({ kind: 'head', text: sec.head, raw: sec.raw });
+            sec.items.forEach(it => {
+                if (it.text !== null) { items.push({ kind: 'line', text: it.text }); lines++; }
+                it.tr.forEach((t, i) => {
+                    items.push({ kind: 'tr', text: t, orphan: it.text === null && i === 0 });
+                    trs++;
+                });
+            });
+        });
+        return { items, dropped, memo, trimmed, orphan, lines, trs,
+                 heads: secs.filter(x => x.head).length };
+    }
+
+    // 컨펌용 평문 — 복사 버튼이 주는 것. 화면과 같은 조판을 쓴다.
+    function lyConfirmText(body) {
+        return lyConfirmBlocks(body).items.map(i => i.text).join('\n');
+    }
+
 
     let lySongs = [];            // 목록 캐시 (최근 수정 순)
     let lyCurrentId = null;      // 편집 중인 곡
@@ -8844,13 +8936,59 @@ fetched : ${hlEsc(JSON.stringify(raw.fetched) || 'undefined')}</div>`;
     window.lySetMode = function (m) {
         lyMode = m;
         document.querySelectorAll('[data-lymode]').forEach(b => b.classList.toggle('active', b.dataset.lymode === m));
-        const work = lyEl('lyWork'), fin = lyEl('lyFinalWrap'), memo = lyEl('lySongMemoWrap');
-        if (!work || !fin || !memo) return;
+        const work = lyEl('lyWork'), fin = lyEl('lyFinalWrap'), memo = lyEl('lySongMemoWrap'),
+              cf = lyEl('lyConfirmWrap');
+        if (!work || !fin || !memo || !cf) return;
         work.style.display = (m === 'work') ? '' : 'none';
+        cf.style.display = (m === 'confirm') ? '' : 'none';
         fin.style.display = (m === 'final') ? '' : 'none';
         memo.style.display = (m === 'memo') ? '' : 'none';
         if (m === 'final') lyRenderFinal();
+        if (m === 'confirm') lyRenderConfirm();
+        lyPaintCopyBtn();
     };
+
+    /* 복사 버튼은 지금 보고 있는 판을 따라간다 — 버튼을 하나 더 두면 폰에서
+       하단 줄이 한 줄 더 접힌다. 컨펌용을 보고 있을 때만 바뀐다. */
+    function lyCopyLabel() { return (lyMode === 'confirm') ? '컨펌용 복사' : '최종본 복사'; }
+    function lyPaintCopyBtn() {
+        const b = lyEl('lyCopyBtn');
+        if (b) b.textContent = lyCopyLabel();
+    }
+
+    /* 컨펌용 — 가사 줄 + 그 번역. 복사하면 나가는 것과 글자 그대로 같은 화면을 그린다
+       (같은 조판을 쓰므로 어긋날 수 없다). */
+    function lyRenderConfirm() {
+        const wrap = lyEl('lyConfirm'), note = lyEl('lyConfirmNote');
+        if (!wrap) return;
+        const cf = lyConfirmBlocks(lyEl('lyBody').value);
+        if (!cf.items.length) {
+            wrap.innerHTML = '<div class="ly-empty">작업판에 내용을 넣으면 컨펌용이 여기에 만들어집니다.</div>';
+            if (note) note.textContent = '';
+            return;
+        }
+        wrap.innerHTML = cf.items.map(it => {
+            if (it.kind === 'gap') return '<div class="ly-cf blank"><div class="ly-cf-text">&nbsp;</div></div>';
+            if (it.kind === 'head') {
+                const t = it.raw ? ` title="${hlAttr('원래: ' + it.raw.trim())}"` : '';
+                return `<div class="ly-cf head"${t}><div class="ly-cf-text">${lyEsc(it.text.trim())}</div></div>`;
+            }
+            if (it.kind === 'tr') {
+                const t = it.orphan ? ' title="바로 위에 가사 줄이 없습니다"' : '';
+                return `<div class="ly-cf tr${it.orphan ? ' orphan' : ''}"${t}>`
+                    + `<div class="ly-cf-text">${lyEsc(it.text)}</div></div>`;
+            }
+            return `<div class="ly-cf"><div class="ly-cf-text">${lyEsc(it.text)}</div></div>`;
+        }).join('');
+        if (note) {
+            note.textContent = `구간 ${cf.heads}개 · 가사 ${cf.lines}줄 · 번역 ${cf.trs}줄`
+                + (cf.orphan ? ` (그중 위에 가사 없는 줄 ${cf.orphan}개)` : '')
+                + (cf.memo ? ` · 작업 메모 ${cf.memo}줄 뺌` : '')
+                + (cf.dropped ? ` · 편곡 지시 ${cf.dropped}줄 뺌` : '')
+                + (cf.trimmed ? ` · 구간 줄 ${cf.trimmed}개에서 지시 뗌` : '')
+                + ' — 대시(-) 줄과 별표(*) 줄만 나갑니다. 별표 줄은 바로 위 가사의 번역입니다.';
+        }
+    }
 
     /* 최종본 — 묶음마다 '원문(작게) + 뽑힌 줄 + 왜 뽑혔는지'를 함께 보여준다.
        복사는 뽑힌 줄만 평문으로 나간다(lyFinalText). */
@@ -9040,12 +9178,12 @@ fetched : ${hlEsc(JSON.stringify(raw.fetched) || 'undefined')}</div>`;
     window.lyCopyFinal = async function () {
         const el = lyEl('lyBody');
         if (!el) return;
-        const text = lyFinalText(el.value);
+        const text = (lyMode === 'confirm') ? lyConfirmText(el.value) : lyFinalText(el.value);
         const btn = lyEl('lyCopyBtn');
         const done = ok => {
             if (!btn) return;
             btn.textContent = ok ? '복사했습니다' : '복사 실패';
-            setTimeout(() => { btn.textContent = '최종본 복사'; }, 1500);
+            setTimeout(lyPaintCopyBtn, 1500);
         };
         try {
             await navigator.clipboard.writeText(text);
