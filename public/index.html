@@ -1130,6 +1130,29 @@
         .ly-item-meta { margin-top: 3px; font-family: var(--font-num); font-size: 11px; color: var(--zm-muted); }
         .ly-item.off .ly-item-title { color: var(--zm-muted); font-weight: 600; }
 
+        /* 목록 머리 아래 거르개. 새 곡 버튼보다 눈에 덜 띄게 둔다. */
+        .ly-filters { display: flex; flex-wrap: wrap; gap: 4px; padding: 8px 10px;
+            border-bottom: 1px solid var(--zm-line); }
+        /* 목록의 상태 표시. 색상이 아니라 짙기로 가른다 —
+           작업 중은 표를 내지 않고(기본값이라 늘 붙으면 시끄럽다), 발매는 진하게, 습작은 흐리게. */
+        .ly-tag { margin-left: 6px; font-family: var(--font-num); font-size: 10px; font-weight: 800; }
+        .ly-tag.released { color: var(--zm-ink); }
+        .ly-tag.draft { color: var(--zm-muted); font-weight: 700; }
+
+        /* 곡 편집의 상태 줄 */
+        .ly-statusrow { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-bottom: 10px; }
+        .ly-statuslabel { font-family: var(--font-num); font-size: 11px; font-weight: 700; color: var(--zm-muted); }
+        .ly-date { padding: 6px 8px; font-family: var(--font-num); font-size: 12px; color: var(--zm-text);
+            background: #fff; border: 1px solid var(--zm-border); border-radius: var(--zm-radius); }
+        .ly-date:focus { outline: none; border-color: var(--zm-ink); }
+
+        .ly-sidechip { flex: none; width: auto; padding: 5px 8px; font-family: var(--font-num);
+            font-size: 11px; font-weight: 700; background: var(--zm-card); color: var(--zm-muted);
+            border: 1px solid var(--zm-border); border-radius: var(--zm-radius); cursor: pointer; }
+        .ly-sidechip:hover { background: var(--zm-bg); color: var(--zm-text-soft); }
+        .ly-sidechip.on { background: var(--zm-ink); color: var(--zm-on-ink); border-color: var(--zm-ink); }
+
+
         .ly-main { min-width: 0; }
         .ly-titlerow { display: flex; gap: 8px; margin-bottom: 10px; }
         .ly-title-input { flex: 1 1 auto; min-width: 0; padding: 11px 12px; font-size: 15px; font-weight: 700;
@@ -2376,6 +2399,7 @@
                     <span class="ly-sidetitle">곡 목록 <span id="lyCount" class="ly-item-meta"></span></span>
                     <button type="button" class="ly-newbtn" onclick="lyNewSong()">새 곡</button>
                 </div>
+                <div class="ly-filters" id="lyFilters"></div>
                 <div class="ly-list" id="lyList"></div>
             </div>
 
@@ -2383,6 +2407,16 @@
             <div class="ly-main" id="lyMain">
                 <div class="ly-titlerow">
                     <input type="text" class="ly-title-input" id="lyTitle" placeholder="곡 제목" autocomplete="off">
+                </div>
+
+                <!-- 상태. 바꾸면 그 자리에서 저장된다 — 본문과 다른 칸이라 '저장'을 기다릴 이유가 없고,
+                     기다리게 하면 상태만 바꾸려다 본문까지 저장되는 일이 생긴다. -->
+                <div class="ly-statusrow">
+                    <span class="ly-statuslabel">상태</span>
+                    <div class="ly-statusrow" id="lyStatusChips" style="margin:0"></div>
+                    <input type="date" class="ly-date" id="lyRelease" onchange="lySetRelease()"
+                           style="display:none" title="발매일 (비워둬도 됩니다)">
+                    <span class="ly-state" id="lyStatusState"></span>
                 </div>
 
                 <div class="ly-modes">
@@ -2417,7 +2451,6 @@
                 <div class="ly-btnrow">
                     <button type="button" class="ly-savebtn" id="lySaveBtn" onclick="lySaveSong()">저장</button>
                     <button type="button" class="ly-btn" id="lyCopyBtn" onclick="lyCopyFinal()">최종본 복사</button>
-                    <button type="button" class="ly-btn" id="lyArchiveBtn" onclick="lyToggleActive()">보관</button>
                     <button type="button" class="ly-btn" id="lyDeleteBtn" onclick="lyDeleteSong()">삭제</button>
                     <span class="ly-state" id="lyState"></span>
                 </div>
@@ -8600,6 +8633,32 @@ fetched : ${hlEsc(JSON.stringify(raw.fetched) || 'undefined')}</div>`;
     let lyMemoDirty = false;
     let lyMemoSaving = false;
     let lyMemoTimer = null;
+    let lyFilter = 'work';       // 곡 목록 거르개: 'all' | 'work' | 'released' | 'draft'
+
+    /* ── 곡 상태 ───────────────────────────────────────────────────
+       work(작업 중) · released(발매) · draft(습작) 셋뿐이다. '가사 완료' 같은 중간 단계는
+       두지 않는다 — 단계를 늘리면 어디에 둘지 매번 생각해야 하고, 그 생각이 작업을 막는다.
+
+       ── 예전 active 를 어떻게 읽나 ─────────────────────────────────
+       문서를 고치지 않는다. 읽는 자리에서만 옮겨 본다.
+         status 가 있으면    → 그 값
+         없고 active:false   → 습작
+         없고 그 밖          → 작업 중
+       active:false 를 습작으로 본 까닭: '보관'은 지우기 아까운 글을 목록에서 내리는 자리였고,
+       그 쓰임이 습작과 같다. 다르게 둘 곡이 있으면 상태 칩 한 번으로 바꾸면 된다.
+       ⚠ 저장할 때 active 를 더는 쓰지 않는다. 쓰면 예전에 보관한 곡을 손만 대도
+         active:true 가 적혀 습작에서 작업 중으로 조용히 넘어간다. */
+    const LY_STATUS = [
+        { k: 'work',     label: '작업 중' },
+        { k: 'released', label: '발매' },
+        { k: 'draft',    label: '습작' },
+    ];
+    function lyStatus(s) {
+        if (!s) return 'work';
+        if (s.status && LY_STATUS.some(x => x.k === s.status)) return s.status;
+        return (s.active === false) ? 'draft' : 'work';
+    }
+    const lyStatusLabel = k => (LY_STATUS.find(x => x.k === k) || LY_STATUS[0]).label;
 
     const lyEl = id => document.getElementById(id);
     function lyEsc(s) {
@@ -8616,7 +8675,7 @@ fetched : ${hlEsc(JSON.stringify(raw.fetched) || 'undefined')}</div>`;
 
     // 로그아웃 시 캐시 비우기 (다른 계정으로 다시 들어올 수 있다)
     function lyReset() {
-        lySongs = []; lyCurrentId = null; lyLoaded = false;
+        lySongs = []; lyCurrentId = null; lyLoaded = false; lyFilter = 'work';
         lyDirty = false; lyMemoDirty = false; lyMemoLoaded = false;
         lyMemos = []; lyMemoId = null; lyMemoSaved = ''; lyMemoTitleSaved = '';
         if (lyMemoTimer) { clearTimeout(lyMemoTimer); lyMemoTimer = null; }
@@ -8673,7 +8732,7 @@ fetched : ${hlEsc(JSON.stringify(raw.fetched) || 'undefined')}</div>`;
             lyLoaded = true;
             lyRenderList();
             if (!lyCurrentId) {
-                const first = lySongs.filter(s => s.active !== false)[0] || lySongs[0];
+                const first = lySongs.filter(s => lyStatus(s) !== 'draft')[0] || lySongs[0];
                 if (first) lyOpenSong(first.id, true); else lyPaintEditor();
             }
         } catch (e) {
@@ -8685,22 +8744,51 @@ fetched : ${hlEsc(JSON.stringify(raw.fetched) || 'undefined')}</div>`;
     function lySortSongs() { lySongs.sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0)); }
     function lyFindSong(id) { return lySongs.find(s => s.id === id) || null; }
 
+    /* ── 목록: 상태로 거른다 ───────────────────────────────────────
+       묶어 보기(상태별 소제목)가 아니라 거르기를 골랐다. 이번 요청의 고갱이가
+       '발매곡만 모아 보기'인데, 묶어 보면 발매 묶음을 보려고 작업 중 묶음을 지나쳐야 한다.
+       거르면 그 상태만 남는다. 목록은 260px 한 칸이라 소제목이 들어갈 자리도 아깝다.
+       기본은 '작업 중' — 탭을 열면 지금 쓰는 곡이 먼저 보여야 한다. 칩에 수를 적어 두어
+       다른 상태의 곡이 몇인지 늘 보이므로, 걸러도 사라진 것처럼 보이지 않는다.
+       지금 편집 중인 곡은 거르개에 걸려도 목록에 남긴다 — 고른 곡이 목록에서 사라지면
+       어디를 보고 있는지 모른다. */
     function lyRenderList() {
-        const wrap = lyEl('lyList'), cnt = lyEl('lyCount');
+        const wrap = lyEl('lyList'), cnt = lyEl('lyCount'), fil = lyEl('lyFilters');
         if (!wrap) return;
-        if (cnt) cnt.textContent = lySongs.length ? `(${lySongs.length})` : '';
-        if (!lySongs.length) {
-            wrap.innerHTML = '<div class="ly-empty">아직 곡이 없습니다.<br>위 ‘새 곡’으로 시작해보세요.</div>';
+        const n = { all: lySongs.length, work: 0, released: 0, draft: 0 };
+        lySongs.forEach(x => { n[lyStatus(x)]++; });
+        if (fil) {
+            fil.innerHTML = [{ k: 'all', label: '전체' }].concat(LY_STATUS).map(o =>
+                `<button type="button" class="ly-sidechip${lyFilter === o.k ? ' on' : ''}"
+                        onclick="lySetFilter('${o.k}')">${o.label} ${n[o.k]}</button>`).join('');
+        }
+        const rows = lySongs.filter(x => lyFilter === 'all' || lyStatus(x) === lyFilter || x.id === lyCurrentId);
+        if (cnt) cnt.textContent = lySongs.length ? `(${rows.length}/${lySongs.length})` : '';
+        if (!rows.length) {
+            wrap.innerHTML = lySongs.length
+                ? `<div class="ly-empty">‘${lyStatusLabel(lyFilter)}’인 곡이 없습니다.<br>위 ‘전체’를 눌러보세요.</div>`
+                : '<div class="ly-empty">아직 곡이 없습니다.<br>위 ‘새 곡’으로 시작해보세요.</div>';
             return;
         }
-        wrap.innerHTML = lySongs.map(s => {
-            const off = s.active === false;
-            return `<div class="ly-item${s.id === lyCurrentId ? ' on' : ''}${off ? ' off' : ''}" onclick="lyOpenSong('${s.id}')">
-                <div class="ly-item-title">${lyEsc(s.title || '(제목 없음)')}${off ? ' · 보관' : ''}</div>
+        wrap.innerHTML = rows.map(s => {
+            const st = lyStatus(s);
+            /* 작업 중은 표를 달지 않는다 — 기본값이라 모든 줄에 붙으면 읽을 것이 늘기만 한다.
+               다만 거르개에 맞지 않는데 '편집 중'이라 남은 줄에는 꼭 단다. 안 그러면
+               발매만 걸러 놓은 목록에 표 없는 작업 중 곡이 끼어 발매곡처럼 읽힌다. */
+            const pinned = (lyFilter !== 'all' && st !== lyFilter);
+            const tag = (st === 'work' && !pinned) ? ''
+                : `<span class="ly-tag ${st}">${lyStatusLabel(st)}</span>`;
+            return `<div class="ly-item${s.id === lyCurrentId ? ' on' : ''}${st === 'draft' ? ' off' : ''}" onclick="lyOpenSong('${s.id}')">
+                <div class="ly-item-title">${lyEsc(s.title || '(제목 없음)')}${tag}</div>
                 <div class="ly-item-meta">${lyEsc(lyStamp(s.updatedAt))}</div>
             </div>`;
         }).join('');
     }
+
+    window.lySetFilter = function (k) {
+        lyFilter = k;
+        lyRenderList();
+    };
 
     /* 저장 안 된 글을 두고 자리를 뜨려 할 때 — 가사는 되돌릴 수 없으므로 반드시 묻는다 */
     function lyConfirmLeave() {
@@ -8726,7 +8814,7 @@ fetched : ${hlEsc(JSON.stringify(raw.fetched) || 'undefined')}</div>`;
         lyEl('lyBody').value = s.body || '';
         // 예전 문서에는 memo 가 없다 — 읽는 자리에서 빈 값으로 본다(문서는 손대지 않는다)
         lyEl('lySongMemo').value = s.memo || '';
-        lyEl('lyArchiveBtn').textContent = (s.active === false) ? '보관 해제' : '보관';
+        lyPaintStatus(s);
         lyPaintMemoMark();                 // 곡이 바뀌었으니 그 곡 기준으로 다시 본다
         lySetState(s.updatedAt ? `저장됨 ${lyStamp(s.updatedAt)}` : '');
         lySetMode(lyMode);
@@ -8795,8 +8883,10 @@ fetched : ${hlEsc(JSON.stringify(raw.fetched) || 'undefined')}</div>`;
         lyEl('lySaveBtn').disabled = true;
         lySetState('저장 중…');
         try {
+            /* 상태·발매일은 여기서 쓰지 않는다 — 제 칩으로 그때그때 저장되고,
+               예전 active 도 건드리지 않는다(읽는 자리에서만 옮겨 본다). */
             await setDoc(doc(db, LYRICS_COLLECTION, s.id),
-                { title, body, memo, active: s.active !== false, updatedAt: now }, { merge: true });
+                { title, body, memo, updatedAt: now }, { merge: true });
             s.title = title; s.body = body; s.memo = memo; s.updatedAt = now;
             lySaving = false;
             lyMarkDirty(false);
@@ -8819,8 +8909,8 @@ fetched : ${hlEsc(JSON.stringify(raw.fetched) || 'undefined')}</div>`;
         const now = Date.now();
         try {
             const ref = await addDoc(collection(db, LYRICS_COLLECTION),
-                { title: '', body: '', memo: '', active: true, createdAt: now, updatedAt: now });
-            lySongs.unshift({ id: ref.id, title: '', body: '', memo: '', active: true, createdAt: now, updatedAt: now });
+                { title: '', body: '', memo: '', status: 'work', releaseDate: '', createdAt: now, updatedAt: now });
+            lySongs.unshift({ id: ref.id, title: '', body: '', memo: '', status: 'work', releaseDate: '', createdAt: now, updatedAt: now });
             lyCurrentId = ref.id;
             lyMarkDirty(false);
             lyRenderList();
@@ -8833,37 +8923,81 @@ fetched : ${hlEsc(JSON.stringify(raw.fetched) || 'undefined')}</div>`;
         }
     };
 
-    // 보관 — 지우지 않고 목록에서 가라앉힌다 (가사를 영구 삭제하기 전의 안전한 선택지)
-    window.lyToggleActive = async function () {
-        const s = lyFindSong(lyCurrentId);
-        if (!s) return;
-        const next = (s.active === false);
+    /* ── 상태 바꾸기 ──────────────────────────────────────────────
+       '보관'을 따로 두지 않고 상태로 합쳤다. 보관은 '지우기 아까운 글을 목록에서 내린다'는
+       뜻이었는데 습작이 같은 일을 하고, 둘을 함께 두면 보관한 발매곡 같은 것이 생겨
+       목록에서 어느 쪽으로 읽어야 할지 모르게 된다.
+
+       ⚠ 본문은 건드리지 않는다. 상태 칩은 status·releaseDate 두 글자만 merge 로 쓴다.
+         그래서 저장 안 된 글이 있어도 막지 않는다 — 막으면 상태만 바꾸려다 본문까지
+         저장하게 되고, 그게 오히려 위험하다. 저장 안 된 글은 그대로 남고 '저장 안 됨'
+         표시도 그대로다. */
+    async function lyWriteStatus(s, patch) {
+        const el = lyEl('lyStatusState');
+        if (el) { el.textContent = '저장 중…'; el.className = 'ly-state'; }
         try {
-            await setDoc(doc(db, LYRICS_COLLECTION, s.id), { active: next }, { merge: true });
-            s.active = next;
-            lyEl('lyArchiveBtn').textContent = next ? '보관' : '보관 해제';
+            await setDoc(doc(db, LYRICS_COLLECTION, s.id), patch, { merge: true });
+            Object.assign(s, patch);
+            lyPaintStatus(s);
             lyRenderList();
+            if (el) el.textContent = '';
+            return true;
         } catch (e) {
-            console.error('보관 상태 저장 실패:', e);
-            alert('보관 상태를 바꾸지 못했습니다.');
+            console.error('곡 상태 저장 실패:', e);
+            lyPaintStatus(s);                       // 화면을 서버 상태로 되돌린다
+            if (el) { el.textContent = '상태를 바꾸지 못했습니다'; el.className = 'ly-state fail'; }
+            alert('곡 상태를 바꾸지 못했습니다.\n\n가사는 그대로 있습니다. 잠시 후 다시 시도해주세요.');
+            return false;
         }
+    }
+
+    function lyPaintStatus(s) {
+        const box = lyEl('lyStatusChips'), date = lyEl('lyRelease');
+        if (!box) return;
+        const st = lyStatus(s);
+        box.innerHTML = LY_STATUS.map(o =>
+            `<button type="button" class="ly-sidechip${o.k === st ? ' on' : ''}"
+                    onclick="lySetStatus('${o.k}')">${o.label}</button>`).join('');
+        if (date) {
+            // 발매일은 발매일 때만 묻는다. 비워둬도 되고, 나중에 '올해 몇 곡 냈나'를 셀 때 쓴다.
+            date.style.display = (st === 'released') ? '' : 'none';
+            date.value = s.releaseDate || '';
+        }
+    }
+
+    window.lySetStatus = async function (k) {
+        const s = lyFindSong(lyCurrentId);
+        if (!s || !LY_STATUS.some(x => x.k === k)) return;
+        if (lyStatus(s) === k) return;
+        /* 발매로 바꿀 때 날짜를 받아내지 않는다 — 기억나지 않는다고 상태를 못 바꾸면
+           '발매곡만 모아 보기'가 막힌다. 칸을 열어 둘 뿐이고 비워둬도 된다. */
+        await lyWriteStatus(s, { status: k });
+        if (k === 'released') { const d = lyEl('lyRelease'); if (d) d.focus(); }
+    };
+
+    window.lySetRelease = async function () {
+        const s = lyFindSong(lyCurrentId), d = lyEl('lyRelease');
+        if (!s || !d) return;
+        const v = d.value || '';
+        if ((s.releaseDate || '') === v) return;
+        await lyWriteStatus(s, { releaseDate: v });
     };
 
     /* 삭제는 되돌릴 수 없다 — 제목을 보여주고 한 번 더 묻는다.
-       보관이 있다는 것도 같이 알려 실수로 지우지 않게 한다. */
+       지우지 않고 치우는 길('습작' 상태)이 있다는 것도 같이 알려 실수로 지우지 않게 한다. */
     window.lyDeleteSong = async function () {
         const s = lyFindSong(lyCurrentId);
         if (!s) return;
         const name = s.title || '(제목 없음)';
         const lines = (s.body || '').split('\n').filter(l => l.trim()).length;
         if (!confirm(`‘${name}’을(를) 완전히 삭제합니다.\n내용 ${lines}줄이 함께 사라지고 되돌릴 수 없습니다.\n\n`
-            + '남겨두고 목록에서만 치우려면 취소하고 ‘보관’을 눌러주세요.\n\n정말 삭제할까요?')) return;
+            + '남겨두고 목록에서만 치우려면 취소하고 상태를 ‘습작’으로 바꿔주세요.\n\n정말 삭제할까요?')) return;
         try {
             await deleteDoc(doc(db, LYRICS_COLLECTION, s.id));
             lySongs = lySongs.filter(x => x.id !== s.id);
             lyCurrentId = null;
             lyDirty = false;
-            const next = lySongs.filter(x => x.active !== false)[0] || lySongs[0];
+            const next = lySongs.filter(x => lyStatus(x) !== 'draft')[0] || lySongs[0];
             lyRenderList();
             if (next) lyOpenSong(next.id, true); else lyPaintEditor();
             lyPaintDots();
