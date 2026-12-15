@@ -45,8 +45,14 @@
                위의 --zm-tone-pink(구입 칩·곡 메모)와 색상이 가까워(340° / 331°) 이름까지
                비슷하면 어느 것이 어디 쓰이는지 헷갈린다. 둘을 가르는 것은 밝기(2.14:1)와
                자리다: 저쪽은 글자가 들어찬 칩, 이쪽은 카드 바닥 띠.
-               띠 바탕 2.56:1 · 카드 2.89:1 · 평소 색과 2.07:1. */
+               띠 바탕 2.56:1 · 카드 2.89:1 · 못 넘은 띠(--zm-rate-plain)와 1.80:1. */
             --zm-rate-good: #e36892;
+            /* 기준을 못 넘은 띠. 1px 에서 --zm-rate-good(2.56:1)보다 확실히 흐리되 길이는 읽히게.
+               기존 무채 계단에는 맞는 값이 없었다 — muted-3 5.30 / muted 3.50 은 핑크보다 되레
+               진해 신호가 뒤집히고, muted-2 2.35 는 핑크와 거의 같으며(1.09배), border 1.21 은
+               1px 에서 트랙과 구별되지 않아 길이를 못 읽었다(눈으로 보고 갈랐다).
+               이 값은 트랙과 1.42:1, 핑크가 1.80배 또렷하다. */
+            --zm-rate-plain: #c7c3c3;
             /* 여러 계열을 겹쳐 그릴 때 쓰는 선 색 (After10 비교 / 건강 묶음 겹쳐보기 공용).
                어두운 패널(#242a38·#2d2b2b) 위에서 서로 갈리도록 색상환에 흩어 놓았고,
                적색 계열은 뺐다 — 적색은 이상치 표식(--zm-accent) 몫이라 헷갈리면 안 된다.
@@ -1292,11 +1298,12 @@
         /* 전체 달성률 띠 — 카드 바닥에 깔아 둔다. 자리를 따로 차지하지 않아 카드 높이가 그대로고,
            체크 상자에서 멀어 누르는 데 걸리지 않는다. 색은 오늘 체크 여부와 무관하게 한 가지로
            둔다 — 체크하면 바뀌는 것처럼 보이면 '오늘'과 '전체'가 섞여 읽힌다.
-           4px인 까닭: 기준을 넘었을 때 쓰는 색(--zm-rate-good)이 띠 바탕과 2.56:1이라
-           3px에서는 흐렸다. 자리를 차지하지 않는 띠라 두껍게 해도 카드 높이는 그대로다. */
-        .rt-item-gauge { position: absolute; left: 0; right: 0; bottom: 0; height: 4px;
+           ⚠ 1px에서는 색이 다 옅어진다. 그래서 기준을 못 넘은 띠에 --zm-muted-3(5.30:1)을
+             쓰니 기준을 넘은 --zm-rate-good(2.56:1)보다 또렷해져, 해낸 쪽이 덜 보이는
+             뒤집힘이 났다. 못 넘은 쪽을 --zm-rate-plain 으로 내려 핑크가 1.80배 또렷하게 뒀다. */
+        .rt-item-gauge { position: absolute; left: 0; right: 0; bottom: 0; height: 1px;
             background: var(--zm-line); pointer-events: none; }
-        .rt-item-gauge i { display: block; height: 100%; width: 0; background: var(--zm-muted-3); }
+        .rt-item-gauge i { display: block; height: 100%; width: 0; background: var(--zm-rate-plain); }
         .rt-item-gauge i.hit { background: var(--zm-rate-good); }
         .rt-summary-rate { font-family: var(--font-num); font-size: 12px; font-weight: 700; color: var(--zm-muted-2); }
 
@@ -9350,7 +9357,7 @@ fetched : ${hlEsc(JSON.stringify(raw.fetched) || 'undefined')}</div>`;
                         <span class="rt-item-body">
                             <span class="rt-item-name">${hlEsc(r.name)}${r.active ? '' : ' (중단)'}</span>
                             <span class="rt-item-meta" data-rmeta="${hlAttr(r.id)}"></span>
-                            ${start ? `<span class="rt-item-start">${start}</span>` : ''}
+                            <span class="rt-item-start" data-rstart="${hlAttr(r.id)}" data-rbase="${hlAttr(start)}">${start}</span>
                         </span>
                         <span class="rt-item-gauge" data-rgauge="${hlAttr(r.id)}"><i></i></span>
                     </button>`;
@@ -9383,12 +9390,10 @@ fetched : ${hlEsc(JSON.stringify(raw.fetched) || 'undefined')}</div>`;
             const mLabel = (month === rtMonthOf(todayStr())) ? '이번 달' : `${+month.substring(5)}월`;
             const el = document.querySelector(`#rtList [data-rmeta="${CSS.escape(r.id)}"]`);
             if (!el) continue;   // 그 사이 화면이 바뀌었으면 버린다
-            const L = life && life.stat[r.id];
+            /* 전체 비율은 여기 두지 않는다 — 폰 폭에서 이 줄이 넘쳐 두 줄이 됐다.
+               아래 시작일 줄에 괄호로 붙인다(rtPaintRates). */
             el.innerHTML = `<span>연속 <b>${streak}</b>일</span>`
-                + `<span>${mLabel} <b>${st.done}</b>/${st.denom}일</span>`
-                // 전체는 기존 줄에 한 조각만 더한다 — 줄이 늘지 않게
-                + (L ? `<span title="${hlAttr('시작일부터 오늘까지 ' + L.done + '/' + L.denom + '일')}">`
-                    + `전체 <b>${rtPct(L.done, L.denom)}%</b></span>` : '');
+                + `<span>${mLabel} <b>${st.done}</b>/${st.denom}일</span>`;
         }
     }
     /* 카드 바닥 띠와 카테고리·전체 비율. 글자를 늘리지 않으려고 띠는 자리를 차지하지 않고,
@@ -9398,10 +9403,20 @@ fetched : ${hlEsc(JSON.stringify(raw.fetched) || 'undefined')}</div>`;
         rows.forEach(r => {
             const g = document.querySelector(`#rtList [data-rgauge="${CSS.escape(r.id)}"] i`);
             const L = st[r.id];
-            if (!g || !L) return;
+            if (!L) return;
             const pct = L.denom ? rtPct(L.done, L.denom) : 0;
-            g.style.width = pct + '%';
-            g.classList.toggle('hit', pct >= RT_RATE_GOOD);
+            if (g) {
+                g.style.width = pct + '%';
+                g.classList.toggle('hit', pct >= RT_RATE_GOOD);
+            }
+            /* 숫자는 시작일 줄 끝에 괄호로. 그 줄의 크기·색·굵기를 그대로 쓰고 따로 강조하지 않는다 —
+               메타 줄에 두었더니 폰 폭에서 줄이 넘어갔다. 시작일이 없는 루틴은 괄호만 남는다. */
+            const se = document.querySelector(`#rtList [data-rstart="${CSS.escape(r.id)}"]`);
+            if (se) {
+                const base = se.dataset.rbase || '';
+                se.textContent = (base ? base + ' ' : '') + `(${pct}%)`;
+                se.title = `시작일부터 오늘까지 ${L.done}/${L.denom}일`;
+            }
         });
         rtGroup(rows).forEach(grp => {
             let d = 0, n = 0;
