@@ -1145,16 +1145,22 @@
         /* 거르개에 걸렸는데 편집 중이라 남은 줄에만 쓴다. 습작과 같은 테두리 모양이되
            글자를 한 단계 진하게 둬 '흐린 것 = 습작'으로 읽히지 않게 한다. */
         .ly-tag.work { background: transparent; color: var(--zm-muted-3); border: 1px solid var(--zm-border); }
-        /* 제목줄에서는 플렉스 칸이라 띄우지 않는다 */
-        .ly-titlerow .ly-tag { float: none; flex: none; align-self: center; }
+        /* 제목 오른쪽의 지금 상태 — 읽기만 한다. 제목 칸과 높이를 맞추려고 같은 세로 여백과
+           테두리를 쓰되, 누를 수 없다는 것이 보이게 바탕을 깔고 글자를 죽인다.
+           flex:none + nowrap 이라 제목 칸이 좁아져도 줄이 넘어가지 않는다. */
+        .ly-titlestate { flex: none; white-space: nowrap; align-self: stretch;
+            display: flex; align-items: center; padding: 0 12px;
+            font-family: var(--font-num); font-size: 12px; font-weight: 800; letter-spacing: 0.02em;
+            border: 1px solid var(--zm-border); border-radius: var(--zm-radius);
+            background: var(--zm-bg); color: var(--zm-muted-3); }
+        .ly-titlestate.released { background: var(--zm-ink); color: var(--zm-on-ink); border-color: var(--zm-ink); }
+        .ly-titlestate.draft { color: var(--zm-muted); }
 
-        /* 하단 상태 줄 — 저장 줄 바로 아래. 쓰임이 달라 한 줄로 합치지 않았다(아래 마크업 주석). */
-        .ly-statusrow { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-top: 8px; }
-        .ly-statuslabel { font-family: var(--font-num); font-size: 11px; font-weight: 700; color: var(--zm-muted); }
-        .ly-stbtn { padding: 9px 14px; font-size: 13px; }
-        .ly-stbtn.on { background: var(--zm-ink); color: var(--zm-on-ink); border-color: var(--zm-ink); cursor: default; }
-        .ly-stbtn.on:hover { color: var(--zm-on-ink); border-color: var(--zm-ink); }
-        .ly-date { padding: 8px 8px; font-family: var(--font-num); font-size: 12px; color: var(--zm-text);
+        /* 상태 버튼은 저장 줄에 함께 선다. 크기도 .ly-btn 그대로 — 작게 하면 곁다리로 보인다.
+           지금 상태인 버튼은 눌린 모양이고, 다시 누르면 작업 중으로 풀린다. */
+        .ly-btn.on { background: var(--zm-ink); color: var(--zm-on-ink); border-color: var(--zm-ink); }
+        .ly-btn.on:hover:not(:disabled) { color: var(--zm-on-ink); border-color: var(--zm-ink); }
+        .ly-date { padding: 12px 10px; font-family: var(--font-num); font-size: 12px; color: var(--zm-text);
             background: #fff; border: 1px solid var(--zm-border); border-radius: var(--zm-radius); }
         .ly-date:focus { outline: none; border-color: var(--zm-ink); }
 
@@ -1166,7 +1172,7 @@
 
 
         .ly-main { min-width: 0; }
-        .ly-titlerow { display: flex; gap: 8px; margin-bottom: 10px; align-items: center; }
+        .ly-titlerow { display: flex; gap: 8px; margin-bottom: 10px; align-items: stretch; }
         .ly-title-input { flex: 1 1 auto; min-width: 0; padding: 11px 12px; font-size: 15px; font-weight: 700;
             font-family: var(--font-body); color: var(--zm-text);
             background: #fff; border: 1px solid var(--zm-border); border-radius: var(--zm-radius); }
@@ -1197,8 +1203,10 @@
         @media (max-width: 600px) { .ly-songmemo { min-height: 360px; font-size: 14px; } }
 
         .ly-btnrow { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; align-items: center; }
+        /* 테두리를 '없음'이 아니라 '속이 비친 1px'로 둔다 — 같은 줄에 선 .ly-btn 들과 높이가 어긋난다. */
         .ly-savebtn { flex: none; width: auto; padding: 12px 20px; font-weight: 800;
-            background: var(--zm-ink); color: var(--zm-on-ink); border: none; border-radius: var(--zm-radius); cursor: pointer; }
+            background: var(--zm-ink); color: var(--zm-on-ink); border: 1px solid transparent;
+            border-radius: var(--zm-radius); cursor: pointer; }
         .ly-savebtn:disabled { opacity: 0.45; cursor: default; }
         .ly-btn { flex: none; width: auto; padding: 12px 16px; font-weight: 700; cursor: pointer;
             background: transparent; color: var(--zm-muted); border: 1px solid var(--zm-border); border-radius: var(--zm-radius); }
@@ -2420,7 +2428,7 @@
                 <div class="ly-titlerow">
                     <input type="text" class="ly-title-input" id="lyTitle" placeholder="곡 제목" autocomplete="off">
                     <!-- 지금 상태를 읽기만 한다. 바꾸는 일은 아래 버튼이 맡는다. -->
-                    <span id="lyTitleTag"></span>
+                    <span class="ly-titlestate" id="lyTitleTag"></span>
                 </div>
 
                 <div class="ly-modes">
@@ -2455,20 +2463,15 @@
                 <div class="ly-btnrow">
                     <button type="button" class="ly-savebtn" id="lySaveBtn" onclick="lySaveSong()">저장</button>
                     <button type="button" class="ly-btn" id="lyCopyBtn" onclick="lyCopyFinal()">최종본 복사</button>
-                    <button type="button" class="ly-btn" id="lyDeleteBtn" onclick="lyDeleteSong()">삭제</button>
-                    <span class="ly-state" id="lyState"></span>
-                </div>
-
-                <!-- 상태는 누르는 즉시 저장된다 — 본문과 다른 칸이라 '저장'을 기다릴 이유가 없고,
-                     기다리게 하면 상태만 바꾸려다 본문까지 저장되는 일이 생긴다.
-                     저장 줄과 한 줄로 합치지 않은 까닭: 폰에서 버튼 여섯이 멋대로 접혀
-                     '삭제' 옆에 '습작'이 서는 줄이 생긴다. 지우는 단추와 상태 단추가
-                     나란히 서면 안 된다. 줄을 갈라 두면 어디서 접히든 섞이지 않는다. -->
-                <div class="ly-statusrow">
-                    <span class="ly-statuslabel">상태</span>
+                    <!-- 상태는 누르는 즉시 저장된다 — 본문과 다른 칸이라 '저장'을 기다릴 이유가 없고,
+                         기다리게 하면 상태만 바꾸려다 본문까지 저장되는 일이 생긴다. -->
                     <span id="lyStatusChips" style="display:contents"></span>
+                    <button type="button" class="ly-btn" id="lyDeleteBtn" onclick="lyDeleteSong()">삭제</button>
+                    <!-- 발매일은 '삭제' 뒤, 저장 표시 앞. 버튼 다섯의 차례를 흐트러뜨리지 않으면서
+                         상태 버튼에서 멀지 않고, 발매가 아니면 아예 자리를 차지하지 않는다. -->
                     <input type="date" class="ly-date" id="lyRelease" onchange="lySetRelease()"
                            style="display:none" title="발매일 (비워둬도 됩니다)">
+                    <span class="ly-state" id="lyState"></span>
                     <span class="ly-state" id="lyStatusState"></span>
                 </div>
             </div>
@@ -8969,25 +8972,20 @@ fetched : ${hlEsc(JSON.stringify(raw.fetched) || 'undefined')}</div>`;
         }
     }
 
-    /* 배지 하나를 짓는다 — 목록과 제목줄이 같은 모양을 쓰게 한 자리에서 만든다.
-       작업 중은 빈 글자를 돌려준다: 목록에서는 기본값이라 달지 않고, 제목줄에서도
-       달지 않는다. 지금 상태는 아래 버튼이 눌린 모양으로 이미 말하고 있어서,
-       '작업 중' 배지까지 붙이면 같은 말을 두 번 하는 셈이 된다. */
-    function lyTag(st) {
-        return (st === 'work') ? '' : `<span class="ly-tag ${st}">${lyStatusLabel(st)}</span>`;
-    }
-
     function lyPaintStatus(s) {
         const box = lyEl('lyStatusChips'), date = lyEl('lyRelease'), tag = lyEl('lyTitleTag');
         if (!box) return;
         const st = lyStatus(s);
-        /* 이미 그 상태인 버튼은 눌린 모양으로 두고, 눌러도 아무 일이 없게 한다.
-           되돌리는 동작으로 두면 '발매'를 두 번 눌러 모르는 사이 작업 중으로 돌아간다. */
-        box.innerHTML = LY_STATUS.map(o =>
-            `<button type="button" class="ly-btn ly-stbtn${o.k === st ? ' on' : ''}"
-                    ${o.k === st ? 'aria-pressed="true"' : ''}
+        /* 버튼은 발매·습작 둘뿐이다. 작업 중은 '아무것도 아님'이라 제 버튼을 두면
+           셋 다 눌러 끄는 꼴이 되므로, 눌린 버튼을 다시 눌러 푸는 것으로 돌아간다. */
+        box.innerHTML = LY_STATUS.filter(o => o.k !== 'work').map(o =>
+            `<button type="button" class="ly-btn${o.k === st ? ' on' : ''}"
+                    aria-pressed="${o.k === st}"
+                    title="${o.k === st ? '다시 누르면 작업 중으로 돌아갑니다' : lyStatusLabel(o.k) + '로 바꿉니다'}"
                     onclick="lySetStatus('${o.k}')">${o.label}</button>`).join('');
-        if (tag) tag.innerHTML = lyTag(st);
+        /* 제목 옆에는 세 상태를 모두 보인다 — 목록과 달리 한 곡만 보는 자리라
+           비워 두면 '작업 중'인지 '아직 안 그려졌는지' 알 수 없다. */
+        if (tag) { tag.className = 'ly-titlestate ' + st; tag.textContent = lyStatusLabel(st); }
         if (date) {
             // 발매일은 발매일 때만 묻는다. 비워둬도 되고, 나중에 '올해 몇 곡 냈나'를 셀 때 쓴다.
             date.style.display = (st === 'released') ? '' : 'none';
@@ -8998,7 +8996,8 @@ fetched : ${hlEsc(JSON.stringify(raw.fetched) || 'undefined')}</div>`;
     window.lySetStatus = async function (k) {
         const s = lyFindSong(lyCurrentId);
         if (!s || !LY_STATUS.some(x => x.k === k)) return;
-        if (lyStatus(s) === k) return;
+        /* 눌린 버튼을 다시 누르면 푼다 = 작업 중으로 돌아간다. */
+        if (lyStatus(s) === k) { await lyWriteStatus(s, { status: 'work' }); return; }
         /* 발매로 바꿀 때 날짜를 받아내지 않는다 — 기억나지 않는다고 상태를 못 바꾸면
            '발매곡만 모아 보기'가 막힌다. 칸을 열어 둘 뿐이고 비워둬도 된다. */
         await lyWriteStatus(s, { status: k });
