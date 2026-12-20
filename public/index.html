@@ -349,8 +349,10 @@
         /* 탭 5개 — 좁은 화면에서는 3+2로 접는다. 2열로 접으면 3줄이 되면서 마지막 한 칸이
            혼자 남아 허전하고, 탭 줄이 화면을 너무 많이 먹는다. 3열이면 두 줄로 끝난다.
            가장 긴 라벨(After10)이 3열에서도 안 눌리도록 아주 좁을 때만 글자를 한 급 줄인다. */
-        .tab-group { display: grid; grid-template-columns: repeat(6, 1fr); gap: 2px 10px; margin-bottom: 22px; }
-        @media (max-width: 560px) { .tab-group { grid-template-columns: repeat(3, 1fr); gap: 10px; } }
+        .tab-group { display: grid; grid-template-columns: repeat(7, 1fr); gap: 2px 10px; margin-bottom: 22px; }
+        /* 일곱 칸이라 좁은 화면에서 셋씩 끊으면 마지막 줄에 하나만 남는다.
+           넷씩 끊어 4+3 으로 둔다 — 줄 수는 그대로이고 혼자 남는 칸이 없다. */
+        @media (max-width: 560px) { .tab-group { grid-template-columns: repeat(4, 1fr); gap: 10px; } }
         @media (max-width: 380px) { .tab-group { gap: 8px; } .tab-btn .tab-label { font-size: 13px; } }
         .tab-btn {
             text-align: left; background: transparent; border: none;
@@ -1260,6 +1262,128 @@
         .ly-empty { text-align: center; color: var(--zm-muted-2); font-size: 13px; line-height: 1.7; padding: 48px 12px;
             border: 1px dashed var(--zm-border); }
 
+        /* ===================== 컨텐츠 (content) =====================
+           작사 탭과 생김새를 맞추되 코드는 따로 둔다(공용화하지 않는다) —
+           한쪽을 고칠 때 다른 쪽이 따라 흔들리면 둘 다 손대기 어려워진다.
+           적색(--zm-accent)은 건강 탭 몫이라 여기서는 쓰지 않는다. */
+
+        /* 왼쪽 목록 + 오른쪽 편집 + 왼쪽 아래 진행메모.
+           진행메모를 왼쪽 기둥 아래에 둔 까닭: 대본은 4,000자를 쓰는 칸이라 가로도 세로도
+           내줄 것이 없다. 목록 아래는 어차피 비는 자리이므로, 메모를 거기 두면 대본에서
+           한 치도 뺏지 않으면서 대본을 치는 내내 눈에 들어온다. */
+        .ct-wrap { display: grid; grid-template-columns: 260px minmax(0, 1fr);
+            grid-template-rows: auto auto; gap: 16px; align-items: start; }
+        .ct-side { grid-column: 1; grid-row: 1; }
+        .ct-main { grid-column: 2; grid-row: 1 / span 2; min-width: 0; }
+        .ct-notebox { grid-column: 1; grid-row: 2; }
+        /* 좁아지면 한 열이 된다. 이때는 목록 → 대본 → 진행메모 차례다 —
+           폰에서는 대본에 먼저 닿아야 하므로 메모를 대본 뒤로 보낸다. */
+        @media (max-width: 860px) {
+            .ct-wrap { grid-template-columns: 1fr; }
+            .ct-side, .ct-main, .ct-notebox { grid-column: 1; grid-row: auto; }
+        }
+
+        .ct-side-inner { border: 1px solid var(--zm-border); background: var(--zm-card); }
+        .ct-sidehead { display: flex; align-items: center; justify-content: space-between; gap: 8px;
+            padding: 10px 12px; border-bottom: 2px solid var(--zm-ink); }
+        .ct-sidetitle { font-family: var(--font-title); font-size: 13px; font-weight: 700; color: var(--zm-ink); }
+        .ct-newbtn { flex: none; width: auto; padding: 6px 10px; font-size: 12px; font-weight: 700;
+            background: var(--zm-ink); color: var(--zm-on-ink); border: none; border-radius: var(--zm-radius); cursor: pointer; }
+        .ct-filters { display: flex; flex-wrap: wrap; gap: 4px; padding: 8px 10px;
+            border-bottom: 1px solid var(--zm-line); }
+        .ct-chip { flex: none; width: auto; padding: 5px 8px; font-family: var(--font-num);
+            font-size: 11px; font-weight: 700; background: var(--zm-card); color: var(--zm-muted);
+            border: 1px solid var(--zm-border); border-radius: var(--zm-radius); cursor: pointer; }
+        .ct-chip:hover { background: var(--zm-bg); color: var(--zm-text-soft); }
+        .ct-chip.on { background: var(--zm-ink); color: var(--zm-on-ink); border-color: var(--zm-ink); }
+        .ct-list { max-height: 420px; overflow-y: auto; }
+        @media (max-width: 860px) { .ct-list { max-height: 220px; } }
+        .ct-item { padding: 10px 12px; border-bottom: 1px solid var(--zm-line); cursor: pointer; }
+        .ct-item:last-child { border-bottom: none; }
+        .ct-item:hover { background: var(--zm-bg); }
+        .ct-item.on { background: var(--zm-bg); border-left: 3px solid var(--zm-ink); padding-left: 9px; }
+        .ct-item-title { font-size: 14px; font-weight: 700; color: var(--zm-ink); word-break: break-word; }
+        .ct-item-meta { margin-top: 3px; font-family: var(--font-num); font-size: 11px; color: var(--zm-muted); }
+        .ct-item.off .ct-item-title { color: var(--zm-muted); font-weight: 600; }
+        /* 저장 전의 새 컨텐츠 — 자리는 잡았으나 아직 목록의 식구가 아니다 */
+        .ct-item.ct-item-draft { cursor: default; border-left-style: dashed; }
+        .ct-item.ct-item-draft:hover { background: var(--zm-bg); }
+        .ct-empty { text-align: center; color: var(--zm-muted-2); font-size: 13px; line-height: 1.7;
+            padding: 48px 12px; border: 1px dashed var(--zm-border); }
+
+        /* 상태 배지 — 색이 아니라 짙기로 가른다. 완료는 꽉 찬 잉크, 기획은 테두리만.
+           제작 중은 표를 내지 않는다(기본값이라 늘 붙으면 시끄럽다). */
+        .ct-tag { float: right; margin-left: 6px; padding: 1px 5px; border-radius: 3px;
+            font-family: var(--font-num); font-size: 9px; font-weight: 800; line-height: 1.6;
+            letter-spacing: 0.02em; white-space: nowrap; }
+        .ct-tag.done { background: var(--zm-ink); color: var(--zm-on-ink); }
+        .ct-tag.plan { background: transparent; color: var(--zm-muted); border: 1px solid var(--zm-border); }
+        .ct-tag.making { background: transparent; color: var(--zm-muted-3); border: 1px solid var(--zm-border); }
+
+        .ct-titlerow { display: flex; gap: 8px; margin-bottom: 10px; align-items: stretch; }
+        .ct-title-input { flex: 1 1 auto; min-width: 0; padding: 11px 12px; font-size: 15px; font-weight: 700;
+            font-family: var(--font-body); color: var(--zm-text);
+            background: #fff; border: 1px solid var(--zm-border); border-radius: var(--zm-radius); }
+        .ct-title-input:focus { outline: none; border-color: var(--zm-ink); }
+        /* 제목 오른쪽의 지금 상태 — 읽기만 한다. 바꾸는 일은 아래 버튼이 맡는다. */
+        .ct-titlestate { flex: none; white-space: nowrap; align-self: stretch;
+            display: flex; align-items: center; padding: 0 12px;
+            font-family: var(--font-num); font-size: 12px; font-weight: 800; letter-spacing: 0.02em;
+            border: 1px solid var(--zm-border); border-radius: var(--zm-radius);
+            background: var(--zm-bg); color: var(--zm-muted-3); }
+        .ct-titlestate.done { background: var(--zm-ink); color: var(--zm-on-ink); border-color: var(--zm-ink); }
+        .ct-titlestate.plan { color: var(--zm-muted); }
+
+        /* 대본 — 4,000자를 치는 칸이다. 작사 작업판(460px)보다 길게 둔다.
+           620px 면 15px·1.9 줄에서 스무 줄 남짓이 한눈에 들어오고, 그 아래 글자 수 줄과
+           저장 줄까지 노트북 화면 한 장에 들어온다. 더 키우면 저장 줄이 화면 밖으로 나간다.
+           줄은 접는다(작사 작업판과 달리 pre 가 아니다) — 여기는 줄글이다. */
+        .ct-script { width: 100%; min-height: 620px; resize: vertical;
+            padding: 14px; box-sizing: border-box;
+            font-family: var(--font-body); font-size: 15px; line-height: 1.9; color: var(--zm-text);
+            background: #fff; border: 1px solid var(--zm-border); border-radius: var(--zm-radius); }
+        .ct-script:focus { outline: none; border-color: var(--zm-ink); }
+        @media (max-width: 600px) { .ct-script { min-height: 440px; font-size: 14px; } }
+
+        /* 글자 수와 예상 길이 — 대본 칸 바로 아래에 붙여 늘 보이게 */
+        .ct-count { display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: baseline;
+            margin-top: 6px; font-family: var(--font-num); font-size: 12px; color: var(--zm-muted); }
+        .ct-count b { font-size: 14px; font-weight: 800; color: var(--zm-ink); }
+        .ct-count .ct-over { font-weight: 800; color: var(--zm-ink); }
+        /* 목표까지 얼마나 찼는지 가느다란 띠 하나로. 넘치면 띠를 꽉 채우고 글자가 말한다. */
+        .ct-bar { flex: 1 1 120px; min-width: 80px; height: 2px; background: var(--zm-line); }
+        .ct-bar > span { display: block; height: 100%; background: var(--zm-muted-3); }
+        .ct-bar.full > span { background: var(--zm-ink); }
+
+        /* 진행메모 — 왼쪽 기둥 아래. 대본 옆에서 늘 보이되 자리를 많이 차지하지 않는다. */
+        .ct-notehead { font-family: var(--font-title); font-size: 13px; font-weight: 700;
+            color: var(--zm-ink); margin-bottom: 6px; }
+        .ct-note-input { width: 100%; min-height: 200px; resize: vertical; padding: 12px; box-sizing: border-box;
+            font-family: var(--font-body); font-size: 13px; line-height: 1.8; color: var(--zm-text);
+            background: #fff; border: 1px solid var(--zm-border); border-radius: var(--zm-radius); }
+        .ct-note-input:focus { outline: none; border-color: var(--zm-ink); }
+        @media (max-width: 860px) { .ct-note-input { min-height: 140px; font-size: 14px; } }
+        .ct-note { font-size: 12px; color: var(--zm-muted); line-height: 1.7; margin-bottom: 10px; word-break: keep-all; }
+
+        .ct-btnrow { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; align-items: center; }
+        .ct-savebtn { flex: none; width: auto; padding: 12px 20px; font-weight: 800;
+            background: var(--zm-ink); color: var(--zm-on-ink); border: 1px solid transparent;
+            border-radius: var(--zm-radius); cursor: pointer; }
+        .ct-savebtn:disabled { opacity: 0.45; cursor: default; }
+        .ct-btn { flex: none; width: auto; padding: 12px 16px; font-weight: 700; cursor: pointer;
+            background: transparent; color: var(--zm-muted); border: 1px solid var(--zm-border); border-radius: var(--zm-radius); }
+        .ct-btn:hover:not(:disabled) { color: var(--zm-ink); border-color: var(--zm-muted); }
+        .ct-btn:disabled { opacity: 0.4; cursor: default; }
+        .ct-btn.on { background: var(--zm-ink); color: var(--zm-on-ink); border-color: var(--zm-ink); }
+        .ct-btn.on:hover:not(:disabled) { color: var(--zm-on-ink); border-color: var(--zm-ink); }
+        .ct-date { padding: 12px 10px; font-family: var(--font-num); font-size: 12px; color: var(--zm-text);
+            background: #fff; border: 1px solid var(--zm-border); border-radius: var(--zm-radius); }
+        .ct-date:focus { outline: none; border-color: var(--zm-ink); }
+        /* 저장 상태 — 글자로만 말한다. 실패는 테두리를 둘러 눈에 걸리게. */
+        .ct-state { font-family: var(--font-num); font-size: 12px; font-weight: 700; color: var(--zm-muted); }
+        .ct-state.dirty { color: var(--zm-ink); }
+        .ct-state.fail { color: var(--zm-ink); border: 1px solid var(--zm-ink); padding: 4px 8px; }
+
         /* ===================== 루틴 (routine) =====================
            매일 같은 것을 확인하는 화면이라, 눌러야 할 곳이 크고 분명해야 한다.
            출근길·헬스장에서 한 손으로 쓰므로 체크는 줄 전체를 누르게 한다(44px 이상).
@@ -1857,6 +1981,10 @@
         <button class="tab-btn" data-tab="lyrics" onclick="switchTab('lyrics')">
             <span class="tab-num">06</span>
             <span class="tab-label">작사</span>
+        </button>
+        <button class="tab-btn" data-tab="content" onclick="switchTab('content')">
+            <span class="tab-num">07</span>
+            <span class="tab-label">컨텐츠</span>
         </button>
     </div>
 
@@ -2587,6 +2715,56 @@
 </div>
 <!-- ===== /작사 탭 ===== -->
 
+<!-- ===== 컨텐츠 탭 ===== -->
+<div id="contentTab" style="display:none">
+
+    <div class="ct-wrap">
+        <!-- 왼쪽 위: 목록 (최근 수정 순) -->
+        <div class="ct-side">
+            <div class="ct-side-inner">
+                <div class="ct-sidehead">
+                    <span class="ct-sidetitle">컨텐츠 <span id="ctCount" class="ct-item-meta"></span></span>
+                    <button type="button" class="ct-newbtn" onclick="ctNewItem()">새 컨텐츠</button>
+                </div>
+                <div class="ct-filters" id="ctFilters"></div>
+                <div class="ct-list" id="ctList"></div>
+            </div>
+        </div>
+
+        <!-- 오른쪽: 제목 + 대본 -->
+        <div class="ct-main" id="ctMain">
+            <div class="ct-titlerow">
+                <input type="text" class="ct-title-input" id="ctTitle" placeholder="컨텐츠 제목" autocomplete="off">
+                <span class="ct-titlestate" id="ctTitleTag"></span>
+            </div>
+
+            <textarea class="ct-script" id="ctScript" spellcheck="false" autocomplete="off"
+                      placeholder="대본을 적습니다. 손을 떼면 잠시 뒤 자동으로 저장됩니다."></textarea>
+            <div class="ct-count" id="ctCountLine"></div>
+
+            <div class="ct-btnrow">
+                <button type="button" class="ct-savebtn" id="ctSaveBtn" onclick="ctSaveItem(true)">저장</button>
+                <!-- 상태는 누르는 즉시 저장된다 — 대본과 다른 칸이라 대본 저장을 기다릴 이유가 없다 -->
+                <span id="ctStatusBtns" style="display:contents"></span>
+                <button type="button" class="ct-btn" id="ctDeleteBtn" onclick="ctDeleteItem()">삭제</button>
+                <input type="date" class="ct-date" id="ctDone" onchange="ctSetDoneDate()"
+                       style="display:none" title="완료일 (비워둬도 됩니다)">
+                <span class="ct-state" id="ctState"></span>
+                <span class="ct-state" id="ctStatusState"></span>
+            </div>
+        </div>
+
+        <!-- 왼쪽 아래: 진행메모 — 대본을 치는 내내 옆에 보인다 -->
+        <div class="ct-notebox" id="ctNoteBox">
+            <div class="ct-notehead">진행메모</div>
+            <textarea class="ct-note-input" id="ctNote" spellcheck="false"
+                      placeholder="다음에 할 것, 참고할 것, 촬영·편집 메모를 적어둡니다."></textarea>
+        </div>
+    </div>
+
+</div>
+<!-- ===== /컨텐츠 탭 ===== -->
+
 </div>
 
 <!-- 지표 흐름 차트용 (빌드 도구 없는 단일 HTML 유지) -->
@@ -2777,6 +2955,7 @@
         mkMonths = {}; mkAllLoaded = false; mkAutoDone = false;   // 시장 데이터 캐시도
         rtReset();         // 루틴 정의·체크 캐시도 정리 (다른 계정으로 다시 로그인할 수 있다)
         lyReset();         // 작사 캐시도 (저장 안 된 글은 여기서 이미 경고를 거친다)
+        ctReset();         // 컨텐츠 캐시도 (대본은 자동 저장이라 나가기 전에 이미 써진다)
         tdMemoReset();     // ToDo 안 메모 캐시도 (저장 안 된 글은 전환할 때 이미 물어본다)
     }
 
@@ -4472,6 +4651,9 @@ fetched : ${hlEsc(JSON.stringify(raw.fetched) || 'undefined')}</div>`;
         const curBtn = document.querySelector('.tab-btn.active');
         const leavingTodo = !!curBtn && curBtn.dataset.tab === 'todo' && tab !== 'todo';
         if (leavingTodo && tdView === 'memo' && !tdMemoConfirmLeave()) return;
+        /* 컨텐츠 탭을 떠날 때 — 대본은 자동 저장이라 먼저 한 번 더 써 보낸다.
+           지난 저장이 실패해 있으면 그때만 묻는다(성공할 저장을 두고 '사라집니다'라고 하면 거짓말이다). */
+        if (!!curBtn && curBtn.dataset.tab === 'content' && tab !== 'content' && !ctConfirmLeaveTab()) return;
 
         document.getElementById('todoTab').style.display = (tab === 'todo') ? 'block' : 'none';
         document.getElementById('after10Tab').style.display = (tab === 'after10') ? 'block' : 'none';
@@ -4479,6 +4661,7 @@ fetched : ${hlEsc(JSON.stringify(raw.fetched) || 'undefined')}</div>`;
         document.getElementById('workoutTab').style.display = (tab === 'workout') ? 'block' : 'none';
         document.getElementById('routineTab').style.display = (tab === 'routine') ? 'block' : 'none';
         document.getElementById('lyricsTab').style.display = (tab === 'lyrics') ? 'block' : 'none';
+        document.getElementById('contentTab').style.display = (tab === 'content') ? 'block' : 'none';
         document.querySelectorAll('.tab-btn').forEach(b => {
             b.classList.toggle('active', b.dataset.tab === tab);
         });
@@ -4487,6 +4670,7 @@ fetched : ${hlEsc(JSON.stringify(raw.fetched) || 'undefined')}</div>`;
         if (tab === 'workout') woLoad();
         if (tab === 'routine') rtLoad();
         if (tab === 'lyrics') lyLoad();
+        if (tab === 'content') ctLoad();
         /* ToDo로 돌아왔는데 메모장이 열려 있으면 고른 메모를 닫는다 —
            탭을 오가는 것만으로 마지막 메모가 다시 드러나지 않게. */
         if (tab === 'todo' && tdView === 'memo') {
@@ -9729,6 +9913,419 @@ fetched : ${hlEsc(JSON.stringify(raw.fetched) || 'undefined')}</div>`;
         // 탭을 숨길 때(모바일에서 앱을 내릴 때 포함)도 흘려보내지 않는다
         document.addEventListener('visibilitychange', () => {
             if (document.visibilityState === 'hidden') lyFlushMemo();
+        });
+    })();
+
+    /* ===================== 컨텐츠 (content) =====================
+       유튜브 롱폼 대본을 쓰는 곳. 집과 회사를 오가며 이어 쓴다.
+
+       contents/{자동id} : { title, script, note, status, doneDate, createdAt, updatedAt }
+
+       ⚠ 작사 탭 코드는 건드리지 않았다. 생김새가 닮은 것은 그 쪽에서 이미 익은 모양이기
+         때문이고, 코드는 베껴 따로 둔다 — 공용으로 묶으면 한쪽을 고칠 때마다 다른 쪽이
+         따라 흔들려 둘 다 손대기 어려워진다.
+
+       ── 저장: 자동 저장을 골랐다 ─────────────────────────────────
+       집·회사를 오가며 쓰므로 '저장을 깜빡했다'가 가장 큰 위험이다. 수동 저장은 사람이
+       누르는 것을 전제로 하는데, 노트북을 덮거나 탭이 내려가면 누를 기회 자체가 없다.
+       자동 저장은 그 길을 막는다. 대신 자동 저장이 조용히 실패하면 더 위험하므로
+       네 겹을 겹쳐 둔다:
+         1) 손을 떼고 CT_SAVE_DELAY 뒤 자동 저장 (치는 동안에는 쓰지 않는다)
+         2) 칸에서 포커스가 빠질 때 · 다른 탭으로 나갈 때 즉시 저장
+         3) 다른 컨텐츠로 옮길 때 — 저장이 끝날 때까지 기다리고, 실패하면 옮기지 않는다
+         4) 창을 닫거나 숨길 때 한 번 더. 그래도 남으면 브라우저 경고로 막는다
+       저장 버튼과 '저장 안 됨' 표시도 그대로 둔다(자동 저장을 못 믿을 때 직접 누르게).
+       실패하면 상태줄에 테두리를 둘러 남기고 알림창까지 띄운다 — 대본은 날아가면 끝이다. */
+    const CONTENT_COLLECTION = 'contents';
+
+    /* 한 곳에서 관리하는 값들 — 목표 글자 수와 말하기 속도 */
+    const CT_TARGET_CHARS = 4000;    // 목표 대본 길이
+    const CT_CHARS_PER_MIN = 320;    // 한국어 내레이션 보통 속도(분당 300~350자의 가운데)
+    const CT_SAVE_DELAY = 1500;      // 손 떼고 이만큼 뒤 자동 저장. 대본은 길게 이어 치므로 메모보다 조금 길게
+
+    /* 상태 세 가지. 차례는 손이 자주 가는 것부터 — 거르개도 이 차례를 그대로 쓴다.
+       '제작 중'이 기본값이라 새 컨텐츠는 이 상태로 태어나고, 거르개도 여기서 시작한다.
+       그래야 방금 만든 것이 목록에서 바로 보인다. '기획'은 아직 손대지 않은 거리를
+       세워 두는 자리라, 만들 때가 아니라 뒤로 미룰 때 고르는 상태다. */
+    const CT_STATUS = [
+        { k: 'making', label: '제작 중' },
+        { k: 'plan',   label: '기획' },
+        { k: 'done',   label: '완료' },
+    ];
+    function ctStatus(c) {
+        if (!c) return 'making';
+        return (c.status && CT_STATUS.some(x => x.k === c.status)) ? c.status : 'making';
+    }
+    const ctStatusLabel = k => (CT_STATUS.find(x => x.k === k) || CT_STATUS[0]).label;
+
+    let ctItems = [];            // 목록 캐시 (최근 수정 순)
+    let ctCurrentId = null;
+    let ctLoaded = false;
+    let ctFilter = 'making';
+    let ctDraft = false;         // 아직 문서가 없는 새 컨텐츠를 쓰는 중인가
+    let ctDirty = false;
+    let ctSaving = false;
+    let ctFailed = false;        // 마지막 저장이 실패한 채로 남아 있나
+    let ctAlerted = false;       // 실패 알림을 이미 띄웠나 (저장에 성공하면 다시 풀린다)
+    let ctTimer = null;
+
+    const ctEl = id => document.getElementById(id);
+    function ctEsc(s) {
+        return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;')
+                                         .replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+    }
+    function ctStamp(ts) {
+        if (!ts) return '';
+        const d = new Date(ts), p = n => String(n).padStart(2, '0');
+        return d.toDateString() === new Date().toDateString()
+            ? `${p(d.getHours())}:${p(d.getMinutes())}`
+            : `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
+    }
+    // 로그아웃 시 캐시 비우기 (다른 계정으로 다시 들어올 수 있다)
+    function ctReset() {
+        ctItems = []; ctCurrentId = null; ctLoaded = false; ctFilter = 'making';
+        ctDraft = false; ctDirty = false; ctFailed = false; ctAlerted = false;
+        if (ctTimer) { clearTimeout(ctTimer); ctTimer = null; }
+    }
+
+    function ctSetState(txt, cls) {
+        const el = ctEl('ctState');
+        if (el) { el.textContent = txt || ''; el.className = 'ct-state' + (cls ? ' ' + cls : ''); }
+    }
+    function ctRestState() {
+        if (ctFailed) return '저장 실패 — 저장을 눌러주세요';
+        if (ctDraft) return '아직 저장하지 않은 새 컨텐츠';
+        const c = ctFindItem(ctCurrentId);
+        return (c && c.updatedAt) ? `저장됨 ${ctStamp(c.updatedAt)}` : '';
+    }
+    function ctMarkDirty(on) {
+        ctDirty = on;
+        const btn = ctEl('ctSaveBtn');
+        // 새 컨텐츠는 아무것도 안 적었어도 누를 수 있게 둔다 — 눌러야 무엇이 모자란지 본다
+        if (btn) btn.disabled = (!on && !ctDraft && !ctFailed) || ctSaving;
+        if (!ctSaving) ctSetState(on ? '저장 안 됨' : ctRestState(), on ? 'dirty' : (ctFailed ? 'fail' : ''));
+    }
+
+    /* ── 글자 수와 예상 길이 ──────────────────────────────────────
+       치는 동안 바로 갱신된다. 줄바꿈은 글자로 세지 않는다(읽히지 않는 글자다).
+       띄어쓰기는 센다 — '4,000자 대본'이라 할 때 보통 띄어쓰기를 넣은 수를 말하고,
+       분당 글자 속도도 그 기준으로 쓰인다. */
+    function ctCountChars(v) { return String(v == null ? '' : v).replace(/\n/g, '').length; }
+    function ctPaintCount() {
+        const line = ctEl('ctCountLine'), el = ctEl('ctScript');
+        if (!line || !el) return;
+        const n = ctCountChars(el.value);
+        const min = n / CT_CHARS_PER_MIN;
+        // 1분이 안 되면 분 단위로 자르면 늘 '약 0분'이라 초로 적는다
+        const len = n === 0 ? '—'
+            : (min < 1 ? `약 ${Math.max(5, Math.round(min * 60 / 5) * 5)}초` : `약 ${Math.round(min)}분`);
+        const pct = Math.min(100, Math.round(n / CT_TARGET_CHARS * 100));
+        const over = n - CT_TARGET_CHARS;
+        line.innerHTML =
+            `<span><b>${n.toLocaleString()}</b> / ${CT_TARGET_CHARS.toLocaleString()}자</span>`
+            + `<span>· ${len}</span>`
+            + (over > 0 ? `<span class="ct-over">· ${over.toLocaleString()}자 넘음</span>` : '')
+            + `<span class="ct-bar${pct >= 100 ? ' full' : ''}"><span style="width:${pct}%"></span></span>`;
+    }
+
+    /* ── 불러오기 ─────────────────────────────────────────────── */
+    async function ctLoad() {
+        if (ctLoaded) { ctRenderList(); return; }
+        try {
+            const snap = await getDocs(collection(db, CONTENT_COLLECTION));
+            ctItems = [];
+            snap.forEach(d => ctItems.push(Object.assign({ id: d.id }, d.data())));
+            ctSortItems();
+            ctLoaded = true;
+            ctRenderList();
+            if (!ctCurrentId) {
+                const first = ctItems.filter(c => ctStatus(c) !== 'done')[0] || ctItems[0];
+                if (first) ctOpenItem(first.id, true); else ctPaintEditor();
+            }
+        } catch (e) {
+            console.error('컨텐츠 목록 조회 실패:', e);
+            const w = ctEl('ctList');
+            if (w) w.innerHTML = '<div class="ct-empty">목록을 불러오지 못했습니다.<br>보안 규칙에 contents가 들어가 있는지 확인해주세요.</div>';
+        }
+    }
+    function ctSortItems() { ctItems.sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0)); }
+    function ctFindItem(id) { return ctItems.find(c => c.id === id) || null; }
+
+    /* ── 목록 ─────────────────────────────────────────────────────
+       지금 편집 중인 것은 거르개에 걸려도 목록에 남긴다 — 고른 줄이 사라지면
+       어디를 보고 있는지 모른다. 그때는 상태 배지를 꼭 달아 섞여 보이지 않게 한다. */
+    function ctRenderList() {
+        const wrap = ctEl('ctList'), cnt = ctEl('ctCount'), fil = ctEl('ctFilters');
+        if (!wrap) return;
+        const n = { all: ctItems.length, making: 0, plan: 0, done: 0 };
+        ctItems.forEach(c => { n[ctStatus(c)]++; });
+        if (fil) {
+            fil.innerHTML = CT_STATUS.concat([{ k: 'all', label: '전체' }]).map(o =>
+                `<button type="button" class="ct-chip${ctFilter === o.k ? ' on' : ''}"
+                        onclick="ctSetFilter('${o.k}')">${o.label} ${n[o.k]}</button>`).join('');
+        }
+        const rows = ctItems.filter(c => ctFilter === 'all' || ctStatus(c) === ctFilter || c.id === ctCurrentId);
+        // 개수는 저장된 문서만 센다 — 아직 만들지 않은 새 컨텐츠를 끼워 세지 않는다
+        if (cnt) cnt.textContent = ctItems.length ? `(${rows.length}/${ctItems.length})` : '';
+        const draftRow = ctDraft
+            ? `<div class="ct-item on ct-item-draft">
+                   <div class="ct-item-title">새 컨텐츠<span class="ct-tag plan">저장 전</span></div>
+                   <div class="ct-item-meta">아직 목록에 없습니다 — 저장하면 들어갑니다</div>
+               </div>`
+            : '';
+        if (!rows.length) {
+            wrap.innerHTML = draftRow + (ctItems.length
+                ? `<div class="ct-empty">‘${ctStatusLabel(ctFilter)}’인 컨텐츠가 없습니다.<br>위 ‘전체’를 눌러보세요.</div>`
+                : (ctDraft ? '' : '<div class="ct-empty">아직 컨텐츠가 없습니다.<br>위 ‘새 컨텐츠’로 시작해보세요.</div>'));
+            return;
+        }
+        wrap.innerHTML = draftRow + rows.map(c => {
+            const st = ctStatus(c);
+            const pinned = (ctFilter !== 'all' && st !== ctFilter);
+            const tag = (st === 'making' && !pinned) ? ''
+                : `<span class="ct-tag ${st}">${ctStatusLabel(st)}</span>`;
+            const chars = ctCountChars(c.script);
+            return `<div class="ct-item${c.id === ctCurrentId ? ' on' : ''}${st === 'done' ? ' off' : ''}" onclick="ctOpenItem('${c.id}')">
+                <div class="ct-item-title">${tag}${ctEsc(c.title || '(제목 없음)')}</div>
+                <div class="ct-item-meta">${ctEsc(ctStamp(c.updatedAt))}${chars ? ' · ' + chars.toLocaleString() + '자' : ''}</div>
+            </div>`;
+        }).join('');
+    }
+
+    window.ctSetFilter = function (k) { ctFilter = k; ctRenderList(); };
+
+    /* ── 떠날 때 ──────────────────────────────────────────────────
+       다른 탭으로 나갈 때: 먼저 한 번 더 써 보낸다. 그 저장이 받아낼 것이므로
+       멀쩡한 경우까지 묻지는 않는다. 지난 저장이 실패해 있을 때만 막아 세운다. */
+    function ctConfirmLeaveTab() {
+        if (ctDirty) ctFlushSave();
+        if (!ctFailed) return true;
+        return confirm('대본을 저장하지 못한 채로 남아 있습니다.\n'
+            + '이 탭을 떠나도 적은 내용은 화면에 그대로 있지만, 창을 닫으면 사라집니다.\n\n'
+            + '그래도 다른 탭으로 갈까요?');
+    }
+
+    /* 다른 컨텐츠로 옮길 때: 저장이 끝날 때까지 기다리고, 실패하면 아예 옮기지 않는다.
+       옮기고 나면 칸의 내용이 새 컨텐츠로 덮여 되돌릴 길이 없기 때문이다. */
+    window.ctOpenItem = async function (id, skipGuard) {
+        if (id === ctCurrentId && !ctDraft) return;
+        if (!skipGuard && (ctDirty || ctFailed)) {
+            const ok = await ctSaveItem(false);
+            if (!ok) { alert('지금 것을 저장하지 못해 옮기지 않았습니다.\n\n적은 내용은 그대로 있습니다. 저장을 다시 눌러주세요.'); return; }
+        }
+        ctDraft = false;
+        ctCurrentId = id;
+        ctMarkDirty(false);
+        ctPaintEditor();
+        ctRenderList();
+    };
+
+    function ctPaintEditor() {
+        const c = ctFindItem(ctCurrentId), main = ctEl('ctMain'), box = ctEl('ctNoteBox');
+        if (!main) return;
+        const show = (c || ctDraft);
+        main.style.display = show ? '' : 'none';
+        if (box) box.style.display = show ? '' : 'none';
+        if (!show) { ctSetState(''); return; }
+        ctEl('ctTitle').value = c ? (c.title || '') : '';
+        ctEl('ctScript').value = c ? (c.script || '') : '';
+        ctEl('ctNote').value = c ? (c.note || '') : '';
+        ctPaintStatus(c);
+        ctPaintCount();
+        ctSetState(ctRestState(), ctFailed ? 'fail' : '');
+    }
+
+    function ctPaintStatus(c) {
+        const box = ctEl('ctStatusBtns'), date = ctEl('ctDone'), tag = ctEl('ctTitleTag');
+        if (!box) return;
+        const st = ctStatus(c);
+        /* 버튼은 기획·완료 둘뿐이다. '제작 중'은 기본값이라 제 버튼을 두면 셋 다 눌러 끄는
+           꼴이 되므로, 눌린 버튼을 다시 눌러 푸는 것으로 돌아간다. (작사 탭과 같은 약속) */
+        const locked = !c;
+        box.innerHTML = CT_STATUS.filter(o => o.k !== 'making').map(o =>
+            `<button type="button" class="ct-btn${o.k === st ? ' on' : ''}"${locked ? ' disabled' : ''}
+                    aria-pressed="${o.k === st}"
+                    title="${locked ? '저장한 뒤에 바꿀 수 있습니다'
+                        : (o.k === st ? '다시 누르면 제작 중으로 돌아갑니다' : ctStatusLabel(o.k) + '으로 바꿉니다')}"
+                    onclick="ctSetStatus('${o.k}')">${o.label}</button>`).join('');
+        if (tag) { tag.className = 'ct-titlestate ' + st; tag.textContent = ctStatusLabel(st); }
+        if (date) {
+            date.style.display = (st === 'done') ? '' : 'none';
+            date.value = (c && c.doneDate) || '';
+        }
+    }
+
+    /* ── 저장 ─────────────────────────────────────────────────────
+       manual=true 면 사람이 저장을 누른 것이다. 자동 저장과 하는 일은 같고,
+       빈 새 컨텐츠에 무엇이 모자란지 적어 주는 것만 다르다(자동은 조용히 넘어간다). */
+    window.ctSaveItem = async function (manual) {
+        if (ctTimer) { clearTimeout(ctTimer); ctTimer = null; }
+        const c = ctFindItem(ctCurrentId);
+        if (!c && !ctDraft) return true;
+        if (ctSaving) return !ctFailed;
+        const title = ctEl('ctTitle').value.trim();
+        const script = ctEl('ctScript').value;
+        const note = ctEl('ctNote').value;
+        /* 아무것도 적지 않은 새 컨텐츠는 문서를 만들지 않는다 — 빈 문서가 쌓이는 것을 막는 것이
+           이 방식의 까닭이다. 사람이 저장을 눌렀을 때만 무엇이 모자란지 적어 준다. */
+        if (!c && !title && !script.trim() && !note.trim()) {
+            if (manual) ctSetState('제목이나 대본을 적어주세요', 'fail');
+            return true;
+        }
+        const now = Date.now();
+        ctSaving = true;
+        ctEl('ctSaveBtn').disabled = true;
+        ctSetState('저장 중…');
+        try {
+            if (c) {
+                // 상태·완료일은 여기서 쓰지 않는다 — 제 버튼으로 그때그때 저장된다
+                await setDoc(doc(db, CONTENT_COLLECTION, c.id),
+                    { title, script, note, updatedAt: now }, { merge: true });
+                c.title = title; c.script = script; c.note = note; c.updatedAt = now;
+            } else {
+                const rec = { title, script, note, status: 'making', doneDate: '',
+                              createdAt: now, updatedAt: now };
+                const ref = await addDoc(collection(db, CONTENT_COLLECTION), rec);
+                ctItems.unshift(Object.assign({ id: ref.id }, rec));
+                ctCurrentId = ref.id;
+                ctDraft = false;
+                ctPaintStatus(ctFindItem(ctCurrentId));   // 잠가 뒀던 상태 버튼을 푼다
+            }
+            ctSaving = false;
+            ctFailed = false;
+            ctAlerted = false;          // 다음 실패는 다시 알린다
+            ctMarkDirty(false);
+            ctSortItems();
+            ctRenderList();
+            return true;
+        } catch (e) {
+            console.error('컨텐츠 저장 실패:', e);
+            ctSaving = false;
+            ctFailed = true;
+            ctEl('ctSaveBtn').disabled = false;
+            ctSetState('저장 실패 — 다시 눌러주세요', 'fail');
+            /* 자동 저장이라 사람이 안 보고 있을 수 있다. 실패는 반드시 알린다.
+               연달아 실패할 때 알림창이 쌓이지 않도록, 실패로 돌아선 첫 번에만 띄운다. */
+            if (!ctAlerted) {
+                ctAlerted = true;
+                alert('대본을 저장하지 못했습니다.\n\n화면에 적은 내용은 그대로 남아 있습니다.'
+                    + ' 창을 닫지 말고 저장을 다시 눌러주세요.\n중요한 내용이면 먼저 복사해 두시는 것이 안전합니다.');
+            }
+            return false;
+        }
+    };
+
+    function ctQueueSave() {
+        if (ctTimer) clearTimeout(ctTimer);
+        ctTimer = setTimeout(() => { ctTimer = null; ctSaveItem(false); }, CT_SAVE_DELAY);
+    }
+    function ctFlushSave() {
+        if (ctTimer) { clearTimeout(ctTimer); ctTimer = null; }
+        if (ctDirty || ctFailed) ctSaveItem(false);
+    }
+
+    /* 빈 편집 화면만 연다. 문서는 저장할 때 만든다 — 누르기만 하고 지나간 것이
+       (제목 없음)으로 쌓이지 않게. (작사 탭에서 고친 것과 같은 방식) */
+    window.ctNewItem = async function () {
+        if (ctDirty || ctFailed) {
+            const ok = await ctSaveItem(false);
+            if (!ok) { alert('지금 것을 저장하지 못해 새 컨텐츠를 열지 않았습니다.\n\n적은 내용은 그대로 있습니다.'); return; }
+        }
+        ctCurrentId = null;
+        ctDraft = true;
+        ctMarkDirty(false);
+        ctRenderList();
+        ctPaintEditor();
+        const t = ctEl('ctTitle'); if (t) t.focus();
+    };
+
+    /* ── 상태 바꾸기 ──────────────────────────────────────────────
+       ⚠ 대본은 건드리지 않는다. status·doneDate 두 글자만 merge 로 쓴다. */
+    async function ctWriteStatus(c, patch) {
+        const el = ctEl('ctStatusState');
+        if (el) { el.textContent = '저장 중…'; el.className = 'ct-state'; }
+        try {
+            await setDoc(doc(db, CONTENT_COLLECTION, c.id), patch, { merge: true });
+            Object.assign(c, patch);
+            ctPaintStatus(c);
+            ctRenderList();
+            if (el) el.textContent = '';
+            return true;
+        } catch (e) {
+            console.error('컨텐츠 상태 저장 실패:', e);
+            ctPaintStatus(c);                       // 화면을 서버 상태로 되돌린다
+            if (el) { el.textContent = '상태를 바꾸지 못했습니다'; el.className = 'ct-state fail'; }
+            alert('상태를 바꾸지 못했습니다.\n\n대본은 그대로 있습니다. 잠시 후 다시 시도해주세요.');
+            return false;
+        }
+    }
+    window.ctSetStatus = async function (k) {
+        const c = ctFindItem(ctCurrentId);
+        if (!c || !CT_STATUS.some(x => x.k === k)) return;
+        if (ctStatus(c) === k) { await ctWriteStatus(c, { status: 'making' }); return; }
+        await ctWriteStatus(c, { status: k });
+        if (k === 'done') { const d = ctEl('ctDone'); if (d) d.focus(); }
+    };
+    window.ctSetDoneDate = async function () {
+        const c = ctFindItem(ctCurrentId), d = ctEl('ctDone');
+        if (!c || !d) return;
+        const v = d.value || '';
+        if ((c.doneDate || '') === v) return;
+        await ctWriteStatus(c, { doneDate: v });
+    };
+
+    window.ctDeleteItem = async function () {
+        const c = ctFindItem(ctCurrentId);
+        if (!c) {
+            // 저장 전의 새 컨텐츠는 지울 문서가 없다 — 적은 것이 있으면 버리기 전에 묻는다
+            if (!ctDraft) return;
+            if (ctDirty && !confirm('새 컨텐츠에 적은 내용을 버립니다.\n저장하지 않았으므로 되돌릴 수 없습니다.\n\n버릴까요?')) return;
+            if (ctTimer) { clearTimeout(ctTimer); ctTimer = null; }
+            ctDraft = false; ctDirty = false; ctFailed = false;
+            const next = ctItems.filter(x => ctStatus(x) !== 'done')[0] || ctItems[0];
+            ctRenderList();
+            if (next) ctOpenItem(next.id, true); else ctPaintEditor();
+            return;
+        }
+        const name = c.title || '(제목 없음)';
+        const chars = ctCountChars(c.script);
+        if (!confirm(`‘${name}’을(를) 완전히 삭제합니다.\n대본 ${chars.toLocaleString()}자가 함께 사라지고 되돌릴 수 없습니다.\n\n`
+            + '남겨두고 목록에서만 치우려면 취소하고 상태를 ‘완료’로 바꿔주세요.\n\n정말 삭제할까요?')) return;
+        if (ctTimer) { clearTimeout(ctTimer); ctTimer = null; }
+        try {
+            await deleteDoc(doc(db, CONTENT_COLLECTION, c.id));
+            ctItems = ctItems.filter(x => x.id !== c.id);
+            ctCurrentId = null;
+            ctDirty = false; ctFailed = false;
+            const next = ctItems.filter(x => ctStatus(x) !== 'done')[0] || ctItems[0];
+            ctRenderList();
+            if (next) ctOpenItem(next.id, true); else ctPaintEditor();
+        } catch (e) {
+            console.error('컨텐츠 삭제 실패:', e);
+            alert('삭제하지 못했습니다. 잠시 후 다시 시도해주세요.');
+        }
+    };
+
+    /* ── 입력 감지와 떠날 때 막기 ─────────────────────────────── */
+    (function ctBind() {
+        const title = ctEl('ctTitle'), script = ctEl('ctScript'), note = ctEl('ctNote');
+        const typed = () => { ctMarkDirty(true); ctQueueSave(); };
+        if (title) { title.addEventListener('input', typed); title.addEventListener('blur', ctFlushSave); }
+        if (note)  { note.addEventListener('input', typed);  note.addEventListener('blur', ctFlushSave); }
+        if (script) {
+            // 글자 수는 치는 족족 갱신한다(저장과 무관하게)
+            script.addEventListener('input', () => { ctPaintCount(); typed(); });
+            script.addEventListener('blur', ctFlushSave);
+        }
+        window.addEventListener('beforeunload', (e) => {
+            if (ctDirty || ctFailed) {
+                ctSaveItem(false);
+                e.preventDefault(); e.returnValue = ''; return '';
+            }
+        });
+        // 탭을 숨길 때(폰에서 앱을 내릴 때 포함)도 흘려보내지 않는다
+        document.addEventListener('visibilitychange', () => {
+            if (document.visibilityState === 'hidden') ctFlushSave();
         });
     })();
 
