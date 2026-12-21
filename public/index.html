@@ -1426,6 +1426,12 @@
             background: transparent; color: var(--zm-muted); border: 1px dashed var(--zm-border); }
         .rt-today-btn:hover { color: var(--zm-ink); border-color: var(--zm-muted); }
 
+        /* 주기 한 줄 — 건강 탭에 적은 기록을 여기서는 읽기만 한다.
+           담백하게 글자만 둔다. 옆에서 봐도 무엇을 세는지 모를 만큼.
+           적색(--zm-accent)은 건강 탭 이상치 몫이라 여기서는 쓰지 않는다. */
+        .rt-cycle { margin: -4px 0 14px; font-family: var(--font-num);
+            font-size: 12px; font-weight: 700; color: var(--zm-muted-3); }
+
         /* 그날 달성 요약 */
         .rt-summary { display: flex; align-items: baseline; gap: 10px; margin-bottom: 14px; }
         .rt-summary-num { font-family: var(--font-num); font-size: 26px; font-weight: 800; color: var(--zm-ink); line-height: 1; }
@@ -1578,6 +1584,14 @@
             border-bottom: 1px solid var(--zm-ink);
         }
         .rt-cal .rt-cal-day.wk { color: var(--zm-muted-3); }
+        /* 날짜 머리글의 주기 점. 자리를 띄워(absolute) 두어 줄 높이가 늘지 않는다 —
+           머리글 칸은 이미 sticky 라 그 자체가 기준 상자가 된다.
+           채운 점은 기록한 5일, 테두리만 있는 점은 예정일. 글자도 풍선말도 두지 않는다. */
+        .rt-cal .rt-cal-day > .rt-cyc {
+            position: absolute; left: 50%; bottom: 1px; transform: translateX(-50%);
+            width: 5px; height: 5px; box-sizing: border-box; border-radius: 50%;
+            background: var(--zm-muted-3); }
+        .rt-cal .rt-cal-day > .rt-cyc.next { background: transparent; border: 1px solid var(--zm-muted-3); }
         .rt-cal tbody tr + tr .rt-cal-name,
         .rt-cal tbody tr + tr .rt-cell-wrap { border-top: 1px solid var(--zm-line); }
         .rt-cell-wrap { height: 30px; vertical-align: middle; text-align: center; }
@@ -2517,6 +2531,8 @@
             <button type="button" class="rt-nav" id="rtNextDay" onclick="rtMoveDay(1)" aria-label="다음 날">›</button>
             <button type="button" class="rt-today-btn" id="rtTodayBtn" onclick="rtGoToday()">오늘</button>
         </div>
+        <!-- 주기 — 건강 탭 기록을 읽기만 한다(쓰기 없음). 기록이 없거나 쌤이면 감춘다. -->
+        <div class="rt-cycle" id="rtCycleLine" style="display:none"></div>
         <div class="rt-summary" id="rtSummary"></div>
         <div class="rt-list" id="rtList"></div>
         <div id="rtTodayMsg"></div>
@@ -10552,6 +10568,7 @@ fetched : ${hlEsc(JSON.stringify(raw.fetched) || 'undefined')}</div>`;
             rtMsg('루틴을 불러오지 못했습니다 — 보안 규칙에 routines · routineLogs · routineCategories가 들어가 있는지 확인해주세요.');
         }
         rtRender();
+        rtLoadCycle();     // 주기는 읽기만 한다. 실패해도 루틴 화면은 그대로다.
     }
 
     // ── 목록 뽑기 ───────────────────────────────────────────────
@@ -10617,6 +10634,79 @@ fetched : ${hlEsc(JSON.stringify(raw.fetched) || 'undefined')}</div>`;
     }
 
     // ── 오늘 체크 화면 ──────────────────────────────────────────
+    /* ── 주기 (읽기 전용) ─────────────────────────────────────────
+       건강 탭에 적은 주기를 여기서도 본다. 루틴에서는 보기만 한다 —
+       cycles 에 쓰는 코드는 이 탭에 한 줄도 없다. 기록·수정은 건강 탭에서만 한다.
+
+       ⚠ 예정일을 여기서 다시 셈하지 않는다. 건강 탭의 cyStats()·cyDay()·CYCLE_SHOW_DAYS
+         를 그대로 불러 쓴다. 같은 파일 안이라 그럴 수 있고, 둘이 따로 셈하면 어느 쪽이
+         맞는지 알 길이 없다. 숫자가 바뀌어야 할 일이 생기면 건강 탭 한 곳만 고치면 된다.
+       읽기는 cyFetch() 를 한 번만 부른다 — 건강 탭이 먼저 읽었으면 그 캐시를 그대로 쓴다. */
+    async function rtLoadCycle() {
+        if (!cyLoaded) {
+            try { await cyFetch(); }
+            catch (e) { console.error('주기 조회 실패:', e); return; }   // 루틴 기능과는 무관하므로 조용히 넘어간다
+        }
+        rtPaintCycleLine();
+        rtPaintCycleDots();
+    }
+    // 주기를 보여줄 자리인가 — 짱구 기록뿐이라 쌤을 고르면 줄도 점도 감춘다(건강 탭과 같은 규칙)
+    function rtCycleOn() { return rtPerson === '짱구' && cyRecords.length > 0; }
+    /* 그날이 주기 기간 안이면 며칠째인지(1부터), 밖이면 0.
+       기간 길이는 건강 탭과 같은 CYCLE_SHOW_DAYS 를 쓴다. */
+    function rtCycleDay(ds) {
+        if (!ds) return 0;
+        const d = cyDay(ds);
+        for (let i = 0; i < cyRecords.length; i++) {
+            const k = d - cyDay(cyRecords[i].start);
+            if (k >= 0 && k < CYCLE_SHOW_DAYS) return k + 1;
+        }
+        return 0;
+    }
+    /* 오늘 체크 상단 한 줄. 날수는 보고 있는 날짜를 기준으로 센다(달성률·체크와 같은 규칙).
+       예정일 자체는 건강 탭이 내놓는 그 값이다. */
+    function rtPaintCycleLine() {
+        const el = document.getElementById('rtCycleLine');
+        if (!el) return;
+        const hide = () => { el.style.display = 'none'; el.textContent = ''; };
+        if (!rtCycleOn()) return hide();
+        const n = rtCycleDay(rtDate);
+        let txt;
+        if (n) {
+            txt = `주기 ${n}일째`;
+        } else {
+            const next = cyStats().next;
+            if (!next) return hide();
+            const k = cyDay(next) - cyDay(rtDate);
+            txt = (k === 0) ? '예정일 오늘'
+                : (k > 0 ? `예정일까지 ${k}일` : `예정일 ${-k}일 지남`);
+        }
+        el.textContent = txt;
+        el.style.display = '';
+    }
+    /* 월간 격자의 날짜 머리글에 점을 얹는다. 표를 그린 뒤에 따로 도는 까닭은,
+       주기를 늦게 읽어 왔을 때도 같은 길로 다시 칠하기 위해서다. */
+    function rtPaintCycleDots() {
+        const body = document.getElementById('rtMonthBody');
+        if (!body) return;
+        const on = rtCycleOn();
+        const next = on ? cyStats().next : '';
+        body.querySelectorAll('.rt-cal-day').forEach(th => {
+            const ds = th.dataset.rds || '';
+            /* null = 점 없음, '' = 채운 점(기록한 5일), ' next' = 테두리만(예정일).
+               셋을 또렷이 갈라 둔다 — 한 줄로 욱여넣으면 '없음'과 '채움'이 뒤바뀌기 쉽다. */
+            let mark = null;
+            if (on) {
+                if (rtCycleDay(ds)) mark = '';
+                else if (ds && ds === next) mark = ' next';
+            }
+            const old = th.querySelector('.rt-cyc');
+            if (mark === null) { if (old) old.remove(); return; }
+            if (old) old.className = 'rt-cyc' + mark;
+            else th.insertAdjacentHTML('beforeend', `<i class="rt-cyc${mark}"></i>`);
+        });
+    }
+
     function rtStartLabel(r) {
         if (!r.startDate) return '';
         const n = rtDayDiff(r.startDate, todayStr());
@@ -10629,6 +10719,7 @@ fetched : ${hlEsc(JSON.stringify(raw.fetched) || 'undefined')}</div>`;
         document.getElementById('rtDateSub').textContent = rtAgoLabel(rtDate);
         document.getElementById('rtNextDay').disabled = rtDate >= todayStr();   // 앞날은 체크할 수 없다
         document.getElementById('rtTodayBtn').style.display = (rtDate === todayStr()) ? 'none' : '';
+        rtPaintCycleLine();              // 루틴이 하나도 없어도 주기 줄은 제 할 말을 한다
 
         const rows = rtVisible(rtDate);
         const list = document.getElementById('rtList');
@@ -10906,7 +10997,7 @@ fetched : ${hlEsc(JSON.stringify(raw.fetched) || 'undefined')}</div>`;
         for (let d = 1; d <= total; d++) {
             const ds = `${rtMonth}-${rtPad(d)}`;
             const w = rtWeekday(ds);
-            head.push(`<th class="rt-cal-day${(w === '토' || w === '일') ? ' wk' : ''}" title="${hlAttr(rtDateLabel(ds))}">${d}</th>`);
+            head.push(`<th class="rt-cal-day${(w === '토' || w === '일') ? ' wk' : ''}" data-rds="${ds}" title="${hlAttr(rtDateLabel(ds))}">${d}</th>`);
         }
         const rowHtml = r => {
             const cells = [];
@@ -10944,6 +11035,7 @@ fetched : ${hlEsc(JSON.stringify(raw.fetched) || 'undefined')}</div>`;
                 <span><i class="rt-cell void"></i>시작 전 · 앞날</span>
                 ${rtMonthEdit ? '<span class="rt-legend-note">칸을 눌러 지난 기록을 채우세요. 잠깐 모았다가 한 번에 저장합니다.</span>' : ''}
             </div>`;
+        rtPaintCycleDots();              // 주기 점은 표를 다 그린 뒤에 얹는다
     }
     /* 칸을 눌러 지난 기록을 채운다. 칸이 작아 스크롤하다 잘못 누르기 쉬우므로
        편집 모드일 때만 누를 수 있게 했다(평소 월간 보기는 '돌아보는' 화면이다). */
