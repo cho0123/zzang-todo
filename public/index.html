@@ -1281,12 +1281,18 @@
         .ly-printbtn { margin-left: auto; }
 
         @media print {
-            /* 왼쪽을 넓게 — 종이 옆에 손으로 적을 자리다. */
-            @page { margin: 16mm 14mm 16mm 26mm; }
+            /* 오른쪽을 넓게 — 종이 옆에 손으로 적을 자리다.
+               글은 왼쪽 여백에 붙어 시작하고, 남는 자리는 오른쪽에 모인다. */
+            @page { margin: 16mm 26mm 16mm 14mm; }
 
             body.ly-printing > * { display: none !important; }
             body.ly-printing > .ly-print { display: block !important; }
-            body.ly-printing { background: #fff; }
+            /* 화면의 body 는 flex 에 가운데 맞춤이라, 그대로 두면 인쇄지가 제 내용만큼만
+               좁아진 채 종이 한가운데 선다. 종이에서는 평범한 블록으로 되돌린다. */
+            body.ly-printing {
+                background: #fff; display: block; padding: 0; margin: 0; }
+            body.ly-printing > .ly-print {
+                width: auto; max-width: none; margin: 0; padding: 0; text-align: left; }
 
             /* 화면용 색은 종이로 가져가지 않는다. 검정 글자, 흰 바탕. */
             .ly-print, .ly-print * {
