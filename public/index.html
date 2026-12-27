@@ -1456,17 +1456,28 @@
         .ct-modebtn.active { background: var(--zm-ink); color: var(--zm-on-ink); border-color: var(--zm-ink); }
         .ct-printbtn { margin-left: auto; }
 
-        /* 전달용 판 — 읽기만 한다. 대본 칸과 높이를 맞춰 보기가 바뀌어도 화면이 덜컥이지 않는다. */
-        .ct-deliver { min-height: 620px; padding: 14px; box-sizing: border-box;
+        /* 뽑아낸 판 — 읽기만 한다. 대본 칸과 높이를 맞춰 보기가 바뀌어도 화면이 덜컥이지 않는다. */
+        .ct-out { min-height: 620px; padding: 14px; box-sizing: border-box;
             background: var(--zm-card); border: 1px solid var(--zm-border); border-radius: var(--zm-radius); }
-        @media (max-width: 600px) { .ct-deliver { min-height: 440px; } }
+        @media (max-width: 600px) { .ct-out { min-height: 440px; } }
         .ct-dl { font-family: var(--font-body); font-size: 15px; line-height: 1.9;
             color: var(--zm-text); white-space: pre-wrap; word-break: break-word; }
         .ct-dl.head { margin-top: 14px; font-family: var(--font-num); font-size: 12px; font-weight: 700;
             color: var(--zm-muted); }
         .ct-dl.head:first-child { margin-top: 0; }
         .ct-dl.blank { height: 10px; }
-        .ct-deliver .ct-empty { padding: 40px 12px; }
+        /* 이미지 줄 — 내레이션과 한눈에 갈리게. 새 색을 들이지 않고
+           있는 잉크색에 굵기와 왼쪽 금으로만 가른다. 종이에서도 그대로 읽힌다. */
+        .ct-dl.img { font-weight: 800; color: var(--zm-ink);
+            border-left: 2px solid var(--zm-ink); padding-left: 10px; margin: 2px 0; }
+        /* 문단 — 왼쪽 홈에 번호를 둔다. 글줄 사이에 끼우지 않는 까닭은,
+           이 번호가 읽을 글이 아니라 이미지 칸에 옮겨 적을 표라서다. */
+        .ct-pg { display: flex; gap: 10px; align-items: flex-start; }
+        .ct-pgno { flex: 0 0 22px; text-align: right; font-family: var(--font-num);
+            font-size: 11px; font-weight: 700; color: var(--zm-muted-2);
+            line-height: 1.9; padding-top: 2px; }
+        .ct-pgbody { flex: 1 1 auto; min-width: 0; }
+        .ct-out .ct-empty { padding: 40px 12px; }
 
         /* ── 인쇄 (컨텐츠) ────────────────────────────────────────
            전달용 판만 종이로 간다. 진행메모·상태·글자 수는 넣지 않는다 —
@@ -1506,6 +1517,19 @@
                 break-after: avoid; page-break-after: avoid; }
             .ct-print-title + .ct-dl.head { margin-top: 0; }
             .ct-print .ct-dl.blank { height: 4mm; }
+            /* 이미지 줄은 종이에서도 갈려 보여야 한다. 색이 모두 검정이 되는 자리라
+               굵기와 왼쪽 금이 그 몫을 한다. */
+            .ct-print .ct-dl.img {
+                font-weight: 800; border-left: 1.5pt solid #000;
+                padding-left: 3mm; margin: 1mm 0; }
+            /* 문단 번호는 종이에서도 왼쪽 홈에. 글보다 작게 두어 낭독을 방해하지 않는다.
+               화면과 달리 flex 를 쓰지 않는 까닭: 인쇄 엔진에 따라 flex 덩어리를 쪽 경계에서
+               쪼개지 않아, 문단 하나 때문에 쪽이 통째로 밀려 장수가 늘어난다. 자리를 비워 두고
+               번호만 그 자리에 띄우면 문단은 보통 글처럼 쪼개지고, 번호는 첫 조각에 남는다. */
+            .ct-print .ct-pg { display: block; position: relative; padding-left: 11mm; }
+            .ct-print .ct-pgno { position: absolute; left: 0; top: 0; width: 7mm;
+                text-align: right; font-family: var(--font-num); font-size: 9pt;
+                font-weight: 700; line-height: 1.9; }
         }
         .ct-savebtn { flex: none; width: auto; padding: 12px 20px; font-weight: 800;
             background: var(--zm-ink); color: var(--zm-on-ink); border: 1px solid transparent;
@@ -2899,14 +2923,18 @@
                 <span class="ct-titlestate" id="ctTitleTag"></span>
             </div>
 
-            <!-- 보기 전환 — 대본은 한 벌만 관리하고, 전달용은 거기서 뽑아내는 파생물이다.
-                 그래서 전달용은 읽기만 한다. -->
+            <!-- 보기 전환 — 적는 칸은 대본과 이미지 둘, 보는 판은 영상용과 전달용 둘이다.
+                 뒤의 둘은 앞의 둘을 읽어 맞춰 보일 뿐이라 고치지 못한다. -->
             <div class="ct-modes">
                 <button type="button" class="ct-modebtn active" data-ctmode="script"
                         onclick="ctSetMode('script')">대본</button>
+                <button type="button" class="ct-modebtn" data-ctmode="images"
+                        onclick="ctSetMode('images')">이미지</button>
+                <button type="button" class="ct-modebtn" data-ctmode="video"
+                        onclick="ctSetMode('video')">영상용</button>
                 <button type="button" class="ct-modebtn" data-ctmode="deliver"
                         onclick="ctSetMode('deliver')">전달용</button>
-                <!-- 인쇄는 전달용에서만. 대본에는 내부용이 섞여 있어 그대로 내보낼 것이 아니다. -->
+                <!-- 인쇄는 보는 판에서만. 적는 칸을 그대로 종이로 낼 일은 없다. -->
                 <button type="button" class="ct-modebtn ct-printbtn" id="ctPrintBtn"
                         onclick="ctPrint()" style="display:none">인쇄</button>
             </div>
@@ -2914,13 +2942,20 @@
             <textarea class="ct-script" id="ctScript" spellcheck="false" autocomplete="off"
                       placeholder="대본을 적습니다. 손을 떼면 잠시 뒤 자동으로 저장됩니다."></textarea>
 
-            <!-- 전달용 — 대본에서 내부용 섹션을 뺀 판. 고치는 것은 대본에서만 한다. -->
-            <div id="ctDeliverWrap" style="display:none">
-                <div class="ct-deliver" id="ctDeliver"></div>
+            <!-- 이미지 차례 — 대본과 따로 적는다. 대본을 쓰는 동안은 글만 보이게. -->
+            <div id="ctImagesWrap" style="display:none">
+                <textarea class="ct-script" id="ctImages" spellcheck="false" autocomplete="off"
+                          placeholder="한 줄에 하나씩 — 문단번호 | 그림 이름 | 설명&#10;&#10;3 | 그림 02 | 비 내리는 빈 거리와 종이&#10;4 | 그림 03 | 촛불 아래 글 쓰는 세네카&#10;&#10;문단 번호는 영상용 보기 왼쪽에 적혀 있습니다."></textarea>
+            </div>
+
+            <!-- 뽑아낸 판 (영상용·전달용이 번갈아 쓴다). 고치는 것은 대본에서만 한다.
+                 판을 둘로 두지 않는 까닭: 한 번에 하나만 보이고, 담는 규칙만 다르다. -->
+            <div id="ctOutWrap" style="display:none">
+                <div class="ct-out" id="ctOut"></div>
             </div>
 
             <div class="ct-count" id="ctCountLine"></div>
-            <div class="ct-count" id="ctDeliverNote" style="display:none"></div>
+            <div class="ct-count" id="ctOutNote" style="display:none"></div>
 
             <div class="ct-btnrow">
                 <button type="button" class="ct-savebtn" id="ctSaveBtn" onclick="ctSaveItem(true)">저장</button>
@@ -10219,6 +10254,10 @@ fetched : ${hlEsc(JSON.stringify(raw.fetched) || 'undefined')}</div>`;
         '참고 및 인용',
     ];
     const CT_BRACKET = /^\s*\[([^\]]*)\]\s*$/;
+    /* 이미지 칸의 칸막이. 한 곳에서 관리한다 — 반각과 전각 막대를 모두 받는다. */
+    const CT_IMG_SEP = /[|｜]/;
+    /* 한 줄의 앞머리: 문단 번호, 그 뒤의 막대는 있어도 없어도 된다. */
+    const CT_IMG_HEAD = /^(\d+)\s*(?:[|｜]\s*)?([\s\S]*)$/;
     const ctSectionKey = v => String(v).replace(/\s+/g, '');
     const CT_DROP_KEYS = CT_DROP_SECTIONS.map(ctSectionKey);
 
@@ -10282,64 +10321,151 @@ fetched : ${hlEsc(JSON.stringify(raw.fetched) || 'undefined')}</div>`;
        대본에서 내부용 섹션을 걷어낸 판을 만든다. 대본 본문은 건드리지 않는다 —
        읽어서 거르기만 하므로, 전달용을 아무리 봐도 저장된 글은 그대로다.
        반환: { lines, dropped[섹션이름], droppedLines(머리줄 포함) } */
-    function ctDeliverParse(script) {
+    /* 대본을 문단으로 가른다. 문단 = 빈 줄이나 대괄호 머리줄로 끊기는 글 덩어리.
+       머리줄은 번호를 받지 않는다 — 읽을 글이 아니라 표시다.
+       내부용 섹션은 번호를 매기기 전에 걷어낸다. 그래야 영상용에 보이는 번호가
+       전달용에 나가는 글과 어긋나지 않고, 내부용에 줄을 보태도 번호가 밀리지 않는다.
+       반환: { blocks, dropped[섹션이름], droppedLines, count(문단 수) } */
+    function ctScriptBlocks(script) {
         const src = String(script == null ? '' : script).split('\n');
-        const lines = [], dropped = [];
-        let drop = false, droppedLines = 0;
+        const blocks = [], dropped = [];
+        let drop = false, droppedLines = 0, cur = null, no = 0;
         src.forEach(raw => {
             const m = CT_BRACKET.exec(raw);
             if (m) {
                 drop = CT_DROP_KEYS.indexOf(ctSectionKey(m[1])) >= 0;
                 if (drop) dropped.push(m[1].trim());
             }
-            if (drop) { droppedLines++; return; }
-            lines.push(raw);
+            if (drop) { droppedLines++; return; }         // 머리줄부터 섹션 끝까지
+            if (m) { cur = null; blocks.push({ kind: 'head', line: raw.trim() }); return; }
+            if (!raw.trim()) { cur = null; blocks.push({ kind: 'gap' }); return; }
+            if (!cur) { cur = { kind: 'pg', lines: [], no: ++no }; blocks.push(cur); }
+            cur.lines.push(raw);
         });
-        // 끝에 남은 빈 줄만 턴다 — 뺀 섹션이 글 끝에 있었으면 흰 자리가 길게 남는다
-        while (lines.length && !lines[lines.length - 1].trim()) lines.pop();
-        return { lines, dropped, droppedLines };
+        // 끝에 남은 빈 줄만 턴다 — 뺀 것이 글 끝에 있었으면 흰 자리가 길게 남는다
+        while (blocks.length && blocks[blocks.length - 1].kind === 'gap') blocks.pop();
+        return { blocks, dropped, droppedLines, count: no };
     }
-    function ctDeliverHtml(lines) {
-        return lines.map(raw => {
-            if (!raw.trim()) return '<div class="ct-dl blank"></div>';
-            if (CT_BRACKET.test(raw)) return `<div class="ct-dl head">${ctEsc(raw.trim())}</div>`;
-            return `<div class="ct-dl">${ctEsc(raw)}</div>`;
+
+    /* 이미지 칸을 읽는다. 한 줄에 하나, '3 | 그림 02 | 비 내리는 빈 거리'.
+       느슨하게 받는다 — 칸이 모자라도, 막대를 빠뜨려도, 공백이 들쭉날쭉해도 읽는다.
+       앞머리 숫자만 문단 번호로 쓰고, 나머지는 적은 그대로 보여준다.
+       숫자로 시작하지 않는 줄은 걸 곳을 모르므로 따로 모아 알린다. */
+    function ctImgParse(text) {
+        const rows = [], loose = [];
+        String(text == null ? '' : text).split('\n').forEach(raw => {
+            const t = raw.trim();
+            if (!t) return;
+            const m = CT_IMG_HEAD.exec(t);
+            if (!m) { loose.push(t); return; }
+            const body = m[2].trim().split(CT_IMG_SEP)
+                .map(x => x.trim()).filter(x => x).join(' | ');
+            rows.push({ para: parseInt(m[1], 10), text: body });
+        });
+        return { rows, loose };
+    }
+
+    function ctLinesHtml(lines) {
+        return lines.map(raw => `<div class="ct-dl">${ctEsc(raw)}</div>`).join('');
+    }
+    /* 전달용 — 내부용 섹션만 걷어낸 글. 문단 번호도 이미지도 종이에 내지 않는다. */
+    function ctDeliverHtml(st) {
+        return st.blocks.map(b =>
+            b.kind === 'gap' ? '<div class="ct-dl blank"></div>'
+          : b.kind === 'head' ? `<div class="ct-dl head">${ctEsc(b.line)}</div>`
+          : ctLinesHtml(b.lines)).join('');
+    }
+    /* 영상용 — 문단마다 번호를 달고, 그 번호에 걸린 이미지 줄을 문단 앞에 끼운다. */
+    function ctVideoHtml(st, img) {
+        const by = {};
+        img.rows.forEach(r => { (by[r.para] = by[r.para] || []).push(r); });
+        return st.blocks.map(b => {
+            if (b.kind === 'gap') return '<div class="ct-dl blank"></div>';
+            if (b.kind === 'head') return `<div class="ct-dl head">${ctEsc(b.line)}</div>`;
+            const pics = (by[b.no] || []).map(r =>
+                `<div class="ct-dl img">${ctEsc(r.text || '(내용 없이 번호만 적힌 줄)')}</div>`).join('');
+            return `<div class="ct-pg"><div class="ct-pgno">${b.no}</div>`
+                 + `<div class="ct-pgbody">${pics}${ctLinesHtml(b.lines)}</div></div>`;
         }).join('');
     }
-    function ctPaintDeliver() {
-        const wrap = ctEl('ctDeliver'), note = ctEl('ctDeliverNote'), el = ctEl('ctScript');
-        if (!wrap || !el) return;
-        const d = ctDeliverParse(el.value);
-        wrap.innerHTML = d.lines.length
-            ? ctDeliverHtml(d.lines)
-            : '<div class="ct-empty">대본에 내보낼 내용이 없습니다.</div>';
-        if (note) {
-            note.innerHTML = d.dropped.length
-                ? `<span><b>${d.dropped.length}</b>개 섹션 · <b>${d.droppedLines}</b>줄 뺌</span>`
-                  + `<span>· ${ctEsc(d.dropped.map(x => '[' + x + ']').join(', '))}</span>`
-                : '<span>뺀 섹션 없음</span>';
+    function ctPaintView() {
+        const wrap = ctEl('ctOut'), note = ctEl('ctOutNote'), el = ctEl('ctScript');
+        if (!el) return;
+        const st = ctScriptBlocks(el.value);
+        const img = ctImgParse((ctEl('ctImages') || {}).value);
+        const bits = [];
+
+        if (ctMode === 'images') {
+            // 적는 칸이다. 몇 줄인지와, 걸 곳을 모르는 줄만 짚는다.
+            bits.push(`<span>이미지 <b>${img.rows.length}</b>줄</span>`);
+            if (img.loose.length) bits.push(`<span>· 문단 번호로 시작하지 않는 줄 <b>${img.loose.length}</b>개</span>`);
+            bits.push(`<span>· 대본 문단 <b>${st.count}</b>개</span>`);
+            if (note) note.innerHTML = bits.join('');
+            return;
         }
+        if (!wrap) return;
+
+        const forDeliver = (ctMode === 'deliver');
+        const html = forDeliver ? ctDeliverHtml(st) : ctVideoHtml(st, img);
+        wrap.innerHTML = st.count
+            ? html
+            : '<div class="ct-empty">대본에 내보낼 내용이 없습니다.</div>';
+        if (!note) return;
+
+        if (forDeliver) {
+            // 전달용 — 무엇이 빠졌는지만. 이미지는 애초에 대본에 없어 섞일 일이 없다.
+            if (st.dropped.length) {
+                bits.push(`<span><b>${st.dropped.length}</b>개 섹션 · <b>${st.droppedLines}</b>줄 뺌</span>`);
+                bits.push(`<span>· ${ctEsc(st.dropped.map(x => '[' + x + ']').join(', '))}</span>`);
+            } else {
+                bits.push('<span>뺀 것 없음</span>');
+            }
+            note.innerHTML = bits.join('');
+            return;
+        }
+
+        /* 영상용 — 두 칸을 맞춰 보며 어긋난 데를 짚는다.
+           이 둘은 한 칸만 봐서는 보이지 않는다: 번호가 가리킬 문단이 있는지,
+           아직 그림을 안 붙인 문단이 남았는지. 그래서 여기서 센다. */
+        const has = {};
+        st.blocks.forEach(b => { if (b.kind === 'pg') has[b.no] = true; });
+        const hung = {};
+        const missing = [];
+        img.rows.forEach(r => {
+            if (has[r.para]) hung[r.para] = true;
+            else if (missing.indexOf(r.para) < 0) missing.push(r.para);
+        });
+        const bare = st.count - Object.keys(hung).length;
+        bits.push(`<span>문단 <b>${st.count}</b>개 · 이미지 <b>${img.rows.length}</b>줄</span>`);
+        if (missing.length) bits.push(`<span>· 문단 ${ctEsc(missing.sort((a, b) => a - b).join(', '))}번은 대본에 없음</span>`);
+        if (img.loose.length) bits.push(`<span>· 번호 없는 줄 <b>${img.loose.length}</b>개</span>`);
+        if (bare > 0) bits.push(`<span>· 이미지 없는 문단 <b>${bare}</b>개</span>`);
+        if (st.dropped.length) bits.push(`<span>· 내부용 <b>${st.dropped.length}</b>개 섹션 뺌</span>`);
+        note.innerHTML = bits.join('');
     }
+
     window.ctSetMode = function (m) {
-        ctMode = (m === 'deliver') ? 'deliver' : 'script';
+        ctMode = (m === 'deliver' || m === 'video' || m === 'images') ? m : 'script';
         document.querySelectorAll('[data-ctmode]').forEach(b =>
             b.classList.toggle('active', b.dataset.ctmode === ctMode));
-        const on = (ctMode === 'deliver');
-        const sc = ctEl('ctScript'), dw = ctEl('ctDeliverWrap');
-        if (sc) sc.style.display = on ? 'none' : '';
-        if (dw) dw.style.display = on ? '' : 'none';
-        // 글자 수는 대본 몫이다. 전달용에서는 무엇이 빠졌는지만 말한다.
-        const cnt = ctEl('ctCountLine'), note = ctEl('ctDeliverNote'), pb = ctEl('ctPrintBtn');
-        if (cnt) cnt.style.display = on ? 'none' : '';
-        if (note) note.style.display = on ? '' : 'none';
-        if (pb) pb.style.display = on ? '' : 'none';
-        if (on) ctPaintDeliver();
+        const look = (ctMode === 'video' || ctMode === 'deliver');   // 보는 판인가
+        const sc = ctEl('ctScript'), iw = ctEl('ctImagesWrap'), ow = ctEl('ctOutWrap');
+        if (sc) sc.style.display = (ctMode === 'script') ? '' : 'none';
+        if (iw) iw.style.display = (ctMode === 'images') ? '' : 'none';
+        if (ow) ow.style.display = look ? '' : 'none';
+        /* 글자 수와 예상 길이는 대본 몫이다 — 이미지 칸은 낭독할 글이 아니라 세지 않는다.
+           다른 판에서는 그 판이 할 말(뺀 것·문단과 이미지 수)을 대신 내건다. */
+        const cnt = ctEl('ctCountLine'), note = ctEl('ctOutNote'), pb = ctEl('ctPrintBtn');
+        if (cnt) cnt.style.display = (ctMode === 'script') ? '' : 'none';
+        if (note) note.style.display = (ctMode === 'script') ? 'none' : '';
+        if (pb) pb.style.display = look ? '' : 'none';
+        if (ctMode !== 'script') ctPaintView();
     };
 
     /* 인쇄 — 전달용 판을 그대로 종이에 옮긴다. 화면에 그려 둔 것을 복사하므로
        종이와 화면이 어긋날 수 없다. 진행메모·상태·글자 수는 애초에 담지 않는다. */
     function ctPrintFill() {
-        const sheet = ctEl('ctPrint'), src = ctEl('ctDeliver');
+        const sheet = ctEl('ctPrint'), src = ctEl('ctOut');
         if (!sheet || !src) return false;
         sheet.innerHTML = '';
         const h = document.createElement('h1');
@@ -10355,7 +10481,7 @@ fetched : ${hlEsc(JSON.stringify(raw.fetched) || 'undefined')}</div>`;
         return n > 0;
     }
     window.ctPrint = function () {
-        if (ctMode !== 'deliver') return;
+        if (ctMode !== 'video' && ctMode !== 'deliver') return;   // 적는 칸은 종이로 내지 않는다
         if (!ctPrintFill()) { alert('인쇄할 내용이 없습니다.'); return; }
         document.body.classList.add('ct-printing');
         window.print();
@@ -10463,6 +10589,8 @@ fetched : ${hlEsc(JSON.stringify(raw.fetched) || 'undefined')}</div>`;
         if (!show) { ctSetState(''); return; }
         ctEl('ctTitle').value = c ? (c.title || '') : '';
         ctEl('ctScript').value = c ? (c.script || '') : '';
+        // 예전 문서에는 images 가 없다 — 없으면 빈 칸으로 연다
+        ctEl('ctImages').value = c ? (c.images || '') : '';
         ctEl('ctNote').value = c ? (c.note || '') : '';
         ctPaintStatus(c);
         ctPaintCount();
@@ -10501,9 +10629,10 @@ fetched : ${hlEsc(JSON.stringify(raw.fetched) || 'undefined')}</div>`;
         const title = ctEl('ctTitle').value.trim();
         const script = ctEl('ctScript').value;
         const note = ctEl('ctNote').value;
+        const images = ctEl('ctImages').value;
         /* 아무것도 적지 않은 새 컨텐츠는 문서를 만들지 않는다 — 빈 문서가 쌓이는 것을 막는 것이
            이 방식의 까닭이다. 사람이 저장을 눌렀을 때만 무엇이 모자란지 적어 준다. */
-        if (!c && !title && !script.trim() && !note.trim()) {
+        if (!c && !title && !script.trim() && !note.trim() && !images.trim()) {
             if (manual) ctSetState('제목이나 대본을 적어주세요', 'fail');
             return true;
         }
@@ -10515,10 +10644,10 @@ fetched : ${hlEsc(JSON.stringify(raw.fetched) || 'undefined')}</div>`;
             if (c) {
                 // 상태·완료일은 여기서 쓰지 않는다 — 제 버튼으로 그때그때 저장된다
                 await setDoc(doc(db, CONTENT_COLLECTION, c.id),
-                    { title, script, note, updatedAt: now }, { merge: true });
-                c.title = title; c.script = script; c.note = note; c.updatedAt = now;
+                    { title, script, images, note, updatedAt: now }, { merge: true });
+                c.title = title; c.script = script; c.images = images; c.note = note; c.updatedAt = now;
             } else {
-                const rec = { title, script, note, status: 'making', doneDate: '',
+                const rec = { title, script, images, note, status: 'making', doneDate: '',
                               createdAt: now, updatedAt: now };
                 const ref = await addDoc(collection(db, CONTENT_COLLECTION), rec);
                 ctItems.unshift(Object.assign({ id: ref.id }, rec));
@@ -10644,18 +10773,26 @@ fetched : ${hlEsc(JSON.stringify(raw.fetched) || 'undefined')}</div>`;
     /* ── 입력 감지와 떠날 때 막기 ─────────────────────────────── */
     (function ctBind() {
         const title = ctEl('ctTitle'), script = ctEl('ctScript'), note = ctEl('ctNote');
+        const images = ctEl('ctImages');
         const typed = () => { ctMarkDirty(true); ctQueueSave(); };
         if (title) { title.addEventListener('input', typed); title.addEventListener('blur', ctFlushSave); }
         if (note)  { note.addEventListener('input', typed);  note.addEventListener('blur', ctFlushSave); }
         if (script) {
-            // 글자 수는 치는 족족 갱신한다(저장과 무관하게)
-            // 글자 수는 치는 족족, 전달용도 보고 있으면 함께 갱신한다
+            // 글자 수는 치는 족족, 보는 판을 열어 뒀으면 그 판도 함께 갱신한다
             script.addEventListener('input', () => {
                 ctPaintCount();
-                if (ctMode === 'deliver') ctPaintDeliver();
+                if (ctMode !== 'script') ctPaintView();
                 typed();
             });
             script.addEventListener('blur', ctFlushSave);
+        }
+        if (images) {
+            // 이미지 칸도 대본과 같은 방식으로 저장한다. 글자 수는 건드리지 않는다.
+            images.addEventListener('input', () => {
+                if (ctMode !== 'script') ctPaintView();
+                typed();
+            });
+            images.addEventListener('blur', ctFlushSave);
         }
         window.addEventListener('beforeunload', (e) => {
             if (ctDirty || ctFailed) {
