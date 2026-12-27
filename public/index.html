@@ -1073,6 +1073,14 @@
         .pu-ytable thead th { padding: 7px 2px; font-family: var(--font-num); font-size: 11px; font-weight: 700;
             color: var(--zm-muted); border-bottom: 1px solid var(--zm-border); }
         .pu-ytable thead th.pu-yname, .pu-ytable td.pu-yname { text-align: left; padding-left: 10px; }
+        /* 달 머리글은 두 줄이다 — 윗줄에 해, 아랫줄에 달.
+           해 줄은 1월(과 맨 왼쪽 칸)에만 글자가 들어가고 나머지는 빈 칸으로 남겨
+           달 숫자의 높이가 열마다 어긋나지 않게 한다. */
+        .pu-ytable thead th i { display: block; font-style: normal;
+            font-size: 9px; font-weight: 700; letter-spacing: -0.02em;
+            color: var(--zm-muted-2); line-height: 1.3; min-height: 12px; }
+        /* 해가 바뀌는 자리에 세로 금 하나. 글자를 읽지 않아도 경계가 보인다. */
+        .pu-ytable thead th.pu-ynew, .pu-ytable td.pu-ynew { border-left: 1px solid var(--zm-ink); }
         .pu-yname { width: 34%; min-width: 120px; font-size: 13px; font-weight: 700; color: var(--zm-ink); }
         .pu-ycell { width: 34px; height: 30px; text-align: center;
             font-family: var(--font-num); font-size: 12px; font-weight: 800; color: var(--zm-ink); }
@@ -2593,7 +2601,6 @@
                 <button type="button" class="pu-chip" data-pumode="year" onclick="puSetMode('year')">연간</button>
             </div>
             <div class="pu-sorts" id="puSorts"></div>
-            <div class="pu-sorts" id="puYearNav"></div>
             <button type="button" class="pu-chip" id="puManageBtn" onclick="puToggleManage()"
                     style="margin-left:auto">분류 관리</button>
         </div>
@@ -11603,7 +11610,7 @@ fetched : ${hlEsc(JSON.stringify(raw.fetched) || 'undefined')}</div>`;
         { id: 'p_hobby', name: '취미', order: 5 },
     ];
     const PU_UNCAT_ID = '';
-    const PU_MONTHS = ['1','2','3','4','5','6','7','8','9','10','11','12'];
+    const PU_YEAR_MONTHS = 12;     // 연간 보기가 거슬러 보여줄 달 수
 
     let puItems = [];        // [{id, name, count, date, categoryId}]
     let puCats = null;       // [{id,name,order}] — 읽어온 것만
@@ -11611,7 +11618,6 @@ fetched : ${hlEsc(JSON.stringify(raw.fetched) || 'undefined')}</div>`;
     let puMode = 'list';     // 'list' | 'year'
     let puGroup = false;     // 목록을 분류별로 묶을까
     let puFilter = null;     // null = 전체, 그 밖에는 분류 id(PU_UNCAT_ID 면 미분류)
-    let puYear = '';
     let puFold = new Set();  // 접어 둔 분류
     let puManageOpen = false;
     let puBusy = false;
@@ -11774,7 +11780,6 @@ fetched : ${hlEsc(JSON.stringify(raw.fetched) || 'undefined')}</div>`;
         }
         if (!document.getElementById('puDate').value) document.getElementById('puDate').value = todayStr();
         document.getElementById('puDate').max = todayStr();
-        if (!puYear) puYear = todayStr().substring(0, 4);
         if (puLoaded) { puRender(); return; }
         puMsg('불러오는 중…');
         Promise.all([puFetchCats(), puFetch()])
@@ -11810,15 +11815,6 @@ fetched : ${hlEsc(JSON.stringify(raw.fetched) || 'undefined')}</div>`;
             sorts.innerHTML = (puMode === 'list')
                 ? `<button type="button" class="pu-chip${puGroup ? '' : ' on'}" onclick="puSetGroup(false)">최근순</button>`
                   + `<button type="button" class="pu-chip${puGroup ? ' on' : ''}" onclick="puSetGroup(true)">분류별</button>`
-                : '';
-        }
-        const nav = document.getElementById('puYearNav');
-        if (nav) {
-            const thisYear = todayStr().substring(0, 4);
-            nav.innerHTML = (puMode === 'year')
-                ? `<button type="button" class="pu-chip" onclick="puMoveYear(-1)" aria-label="이전 해">‹</button>`
-                  + `<button type="button" class="pu-chip on">${hlEsc(puYear)}년</button>`
-                  + `<button type="button" class="pu-chip" onclick="puMoveYear(1)"${puYear >= thisYear ? ' disabled' : ''} aria-label="다음 해">›</button>`
                 : '';
         }
         // 분류 거르기 — 기록이 있는 분류만 칩으로 내보낸다
@@ -11886,12 +11882,30 @@ fetched : ${hlEsc(JSON.stringify(raw.fetched) || 'undefined')}</div>`;
     /* 연간 — 가로 열두 달, 세로 품목. 루틴 연간은 농도만으로 됐지만 구입은 '몇 개'가 뜻이라
        칸에 숫자를 적고, 농도는 그 품목이 가장 많이 산 달을 기준으로 한 상대값으로 보탠다.
        (품목마다 사는 양이 달라 전체 기준으로 칠하면 적게 사는 품목이 전부 희게 눕는다.) */
+    /* ── 연간 보기: 이번 달부터 거슬러 최근 12개월 ────────────────
+       달력 해(1~12월)가 아니라 미끄러지는 12개월 창이다. 보고 싶은 것이
+       '지난 1년 동안 얼마나 샀나'인데, 달력 해로 보면 1월에는 한 칸만 차서
+       바로 그 질문에 답하지 못한다.
+       왼쪽이 오래된 달, 오른쪽이 이번 달. ['2026-01', ... , '2026-12'] */
+    function puRecentMonths() {
+        const t = todayStr();
+        const y = +t.substring(0, 4), m = +t.substring(5, 7);
+        const out = [];
+        for (let i = PU_YEAR_MONTHS - 1; i >= 0; i--) {
+            let yy = y, mm = m - i;
+            while (mm <= 0) { mm += 12; yy--; }
+            out.push(yy + '-' + String(mm).padStart(2, '0'));
+        }
+        return out;
+    }
     function puRenderYear() {
         const body = document.getElementById('puBody');
-        const y = puYear;
-        const rows = puVisible().filter(r => r.date.substring(0, 4) === y);
+        const months = puRecentMonths();
+        const idx = {};
+        months.forEach((m, i) => { idx[m] = i; });
+        const rows = puVisible().filter(r => idx[r.date.substring(0, 7)] !== undefined);
         if (!rows.length) {
-            body.innerHTML = `<div class="pu-empty">${hlEsc(y)}년 기록이 없습니다.</div>`;
+            body.innerHTML = '<div class="pu-empty">최근 12개월 기록이 없습니다.</div>';
             return;
         }
         // 품목 이름으로 모은다 — 같은 이름은 한 줄에 합친다
@@ -11899,16 +11913,21 @@ fetched : ${hlEsc(JSON.stringify(raw.fetched) || 'undefined')}</div>`;
         rows.forEach(r => {
             const ck = puCatOf(r);
             const g = byCat[ck] || (byCat[ck] = {});
-            const it = g[r.name] || (g[r.name] = { name: r.name, months: new Array(12).fill(0), total: 0 });
-            const mi = +r.date.substring(5, 7) - 1;
-            if (mi >= 0 && mi < 12) it.months[mi] += r.count;
+            const it = g[r.name] || (g[r.name] = { name: r.name, months: new Array(PU_YEAR_MONTHS).fill(0), total: 0 });
+            it.months[idx[r.date.substring(0, 7)]] += r.count;
             it.total += r.count;
         });
-        const order = puCatList().map(c => c.id).concat([PU_UNCAT_ID]);
+        /* 해가 바뀌는 자리 — 1월 칸과 맨 왼쪽 칸에 해를 적고, 1월 칸 왼쪽에 금을 긋는다.
+           맨 왼쪽에도 적는 까닭: 창이 어느 해에서 시작하는지 보이지 않으면
+           1월을 만나기 전까지 무슨 해를 보고 있는지 알 수 없다. */
+        const isJan = m => m.substring(5, 7) === '01';
+        const yearCell = i => (i === 0 || isJan(months[i])) ? months[i].substring(0, 4) : '';
+        const newCls = i => (i > 0 && isJan(months[i])) ? ' pu-ynew' : '';
         const head = `<tr><th class="pu-yname">품목</th>`
-            + PU_MONTHS.map(m => `<th>${m}</th>`).join('')
+            + months.map((m, i) => `<th class="${newCls(i).trim()}"><i>${yearCell(i)}</i>${+m.substring(5, 7)}</th>`).join('')
             + `<th class="pu-ysum">합계</th></tr>`;
         let grand = 0;
+        const order = puCatList().map(c => c.id).concat([PU_UNCAT_ID]);
         const bodyRows = order.filter(ck => byCat[ck]).map(ck => {
             const items = Object.keys(byCat[ck]).map(k => byCat[ck][k])
                 .sort((a, b) => (b.total - a.total) || a.name.localeCompare(b.name, 'ko'));
@@ -11916,21 +11935,22 @@ fetched : ${hlEsc(JSON.stringify(raw.fetched) || 'undefined')}</div>`;
             grand += sum;
             const name = ck === PU_UNCAT_ID ? '미분류' : puCatName(ck);
             const folded = puFold.has(ck);
-            const headRow = `<tr class="pu-ycat"><td colspan="14" onclick="puToggleFold('${hlAttr(ck)}')">`
+            const headRow = `<tr class="pu-ycat"><td colspan="${PU_YEAR_MONTHS + 2}" onclick="puToggleFold('${hlAttr(ck)}')">`
                 + `${folded ? '▸' : '▾'} ${hlEsc(name)}<span>${items.length}품목 · ${sum}개</span></td></tr>`;
             if (folded) return headRow;
+            // 칸 농도는 그 품목이 가장 많이 산 달을 기준으로 한 상대값 (기존 규칙 그대로)
             const max = items.reduce((a, it) => Math.max(a, Math.max.apply(null, it.months)), 0);
             return headRow + items.map(it => `<tr><td class="pu-yname">${hlEsc(it.name)}</td>`
-                + it.months.map(v => {
+                + it.months.map((v, i) => {
                     const lv = !v ? 0 : (max <= 1 ? 4 : Math.min(4, Math.ceil(v / max * 4)));
-                    return `<td class="pu-ycell lv${lv}">${v || '·'}</td>`;
+                    return `<td class="pu-ycell lv${lv}${newCls(i)}">${v || '·'}</td>`;
                 }).join('')
                 + `<td class="pu-ysum">${it.total}</td></tr>`).join('');
         }).join('');
 
         body.innerHTML = `<div class="pu-ywrap"><table class="pu-ytable">`
             + `<thead>${head}</thead><tbody>${bodyRows}</tbody></table></div>`
-            + `<div class="pu-note">${hlEsc(y)}년 전체 <b>${grand}</b>개 · 같은 이름은 한 줄로 합칩니다.`
+            + `<div class="pu-note">최근 12개월 <b>${grand}</b>개 · 같은 이름은 한 줄로 합칩니다.`
             + ` 칸의 진하기는 그 품목이 가장 많이 산 달을 기준으로 한 상대값입니다.`
             + ` 분류 줄을 누르면 접힙니다.</div>`;
     }
@@ -11968,13 +11988,6 @@ fetched : ${hlEsc(JSON.stringify(raw.fetched) || 'undefined')}</div>`;
         puRender();
     };
     window.puToggleManage = function () { puManageOpen = !puManageOpen; puPaintControls(); };
-    window.puMoveYear = function (n) {
-        const next = String(+puYear + n);
-        if (next > todayStr().substring(0, 4)) return;
-        puYear = next;
-        puRender();
-    };
-
     window.puAdd = function (ev) {
         ev.preventDefault();
         if (puBusy) return false;
