@@ -1283,7 +1283,7 @@
         @media print {
             /* 오른쪽을 넓게 — 종이 옆에 손으로 적을 자리다.
                글은 왼쪽 여백에 붙어 시작하고, 남는 자리는 오른쪽에 모인다. */
-            @page { margin: 16mm 26mm 16mm 14mm; }
+            @page { margin: 16mm 26mm 16mm 18mm; }
 
             body.ly-printing > * { display: none !important; }
             body.ly-printing > .ly-print { display: block !important; }
@@ -1305,14 +1305,19 @@
                 font-family: var(--font-body); font-size: 17pt; font-weight: 800;
                 line-height: 1.3; word-break: keep-all; }
 
-            /* 구간째로 묶어 두었기에 '여기서 자르지 말라'고 말할 수 있다.
-               한 구간이 한 장보다 길면 브라우저가 알아서 나눈다. */
-            .ly-print-sec { break-inside: avoid; page-break-inside: avoid; margin: 0 0 7mm; }
+            /* 구간은 쪽 중간에서 잘려도 둔다 — 구간째로 '자르지 말라'고 하면
+               한 장에 한 구간씩만 들어가 쪽수가 배로 분다.
+               대신 컨펌용의 가사와 그 번역은 한 묶음으로 둔다. 두 줄뿐이라
+               쪽수에 거의 영향이 없고, 짝이 쪽 경계에서 갈라지면 읽을 수가 없다. */
+            .ly-print-pair { break-inside: avoid; page-break-inside: avoid; }
 
-            /* 구간 표시 — 작게, 뒤따르는 가사와 떨어지지 않게 */
+            /* 구간 표시 — 작게, 앞 구간과 떨어지고 뒤따르는 가사와는 붙게.
+               구간 사이 7mm 는 묶음이 아니라 이 윗여백이 맡는다. */
             .ly-print .ly-fg.pass, .ly-print .ly-cf.head {
-                padding: 0; margin: 0 0 3mm;
+                padding: 0; margin: 7mm 0 3mm;
                 break-after: avoid; page-break-after: avoid; }
+            /* 제목 바로 밑 첫 구간은 제목의 아랫여백으로 충분하다 */
+            .ly-print-title + .ly-fg.pass, .ly-print-title + .ly-cf.head { margin-top: 0; }
             .ly-print .ly-fg.pass .ly-fg-pick, .ly-print .ly-cf.head .ly-cf-text {
                 font-family: var(--font-num); font-size: 10.5pt; font-weight: 700;
                 letter-spacing: 0.04em; line-height: 1.4; }
@@ -9518,19 +9523,29 @@ fetched : ${hlEsc(JSON.stringify(raw.fetched) || 'undefined')}</div>`;
         h.className = 'ly-print-title';
         h.textContent = (lyEl('lyTitle').value || '').trim() || '(제목 없음)';
         sheet.appendChild(h);
-        /* 구간째로 묶는다 — 묶어야 '이 구간을 페이지 중간에서 자르지 말라'고 말할 수 있다.
-           화면 판은 평평한 줄 목록이라 그대로는 묶을 데가 없다. */
-        const isHead = el => el.classList.contains('pass') || el.classList.contains('head');
-        let sec = null, n = 0;
+        /* 줄은 그대로 늘어놓는다 — 구간째로 묶어 '자르지 말라'고 하면 한 장에
+           한 구간씩만 들어가 쪽수가 분다. 구간 사이 간격은 구간 표시의 윗여백이 맡는다.
+           컨펌용에서만 가사와 그 번역을 한 묶음으로 싸서 쪽 경계에서 갈라지지 않게 한다.
+           위에 가사가 없는 번역 줄은 딸릴 데가 없으니 제 혼자 선다. */
+        let pair = null, n = 0;
         [...src.children].forEach(el => {
             if (el.classList.contains('ly-empty')) return;   // 빈 판은 뽑을 것이 없다
             if (el.classList.contains('blank')) return;      // 구간 사이 빈 줄은 종이에서 여백이 대신한다
-            if (!sec || isHead(el)) {
-                sec = document.createElement('section');
-                sec.className = 'ly-print-sec';
-                sheet.appendChild(sec);
+            const cl = el.classList;
+            if (pair && cl.contains('tr') && !cl.contains('orphan')) {
+                pair.appendChild(el.cloneNode(true));        // 바로 위 가사에 딸린 번역
+                n++;
+                return;
             }
-            sec.appendChild(el.cloneNode(true));
+            pair = null;
+            if (cl.contains('ly-cf') && !cl.contains('head')) {
+                pair = document.createElement('div');
+                pair.className = 'ly-print-pair';
+                pair.appendChild(el.cloneNode(true));
+                sheet.appendChild(pair);
+            } else {
+                sheet.appendChild(el.cloneNode(true));
+            }
             n++;
         });
         return n > 0;
