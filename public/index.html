@@ -1191,7 +1191,9 @@
             font-family: var(--font-body); color: var(--zm-text);
             background: #fff; border: 1px solid var(--zm-border); border-radius: var(--zm-radius); }
         .ly-title-input:focus { outline: none; border-color: var(--zm-ink); }
-        .ly-modes { display: flex; gap: 2px; margin-bottom: 10px; }
+        /* 인쇄 버튼이 늘면서 폰에서는 다섯이 한 줄에 들어가지 않는다 — 접히게 둔다.
+           넓은 화면에서는 다섯이 그대로 한 줄에 서므로 보이는 것은 달라지지 않는다. */
+        .ly-modes { display: flex; flex-wrap: wrap; gap: 2px; margin-bottom: 10px; }
 
         /* 작업판 — 세로로 넉넉하게, 줄이 접히지 않게 가로로 밀 수 있게 둔다.
            white-space:pre + overflow-x:auto 라 긴 줄이 꺾이지 않는다(가이드 가사 한 줄 = 한 줄). */
@@ -1269,6 +1271,67 @@
         .ly-note { font-size: 12px; color: var(--zm-muted); line-height: 1.7; margin-bottom: 10px; word-break: keep-all; }
         .ly-empty { text-align: center; color: var(--zm-muted-2); font-size: 13px; line-height: 1.7; padding: 48px 12px;
             border: 1px dashed var(--zm-border); }
+
+        /* ── 인쇄 ──────────────────────────────────────────────────
+           종이에 나가는 것은 제목과 내용뿐이다. 인쇄지(#lyPrint)는 화면에서 늘 숨어 있고,
+           인쇄할 때만 화면 것을 통째로 덮어 감춘 뒤 이것만 꺼낸다 — 화면 요소를
+           하나씩 세어 감추면 탭이 늘 때마다 빠뜨린다.
+           화면 표시는 아래 한 줄(display:none)과 인쇄 버튼 자리 말고는 건드리지 않는다. */
+        .ly-print { display: none; }
+        .ly-printbtn { margin-left: auto; }
+
+        @media print {
+            /* 왼쪽을 넓게 — 종이 옆에 손으로 적을 자리다. */
+            @page { margin: 16mm 14mm 16mm 26mm; }
+
+            body.ly-printing > * { display: none !important; }
+            body.ly-printing > .ly-print { display: block !important; }
+            body.ly-printing { background: #fff; }
+
+            /* 화면용 색은 종이로 가져가지 않는다. 검정 글자, 흰 바탕. */
+            .ly-print, .ly-print * {
+                color: #000 !important; background: transparent !important;
+                border-color: #000 !important; box-shadow: none !important; }
+
+            .ly-print-title {
+                margin: 0 0 9mm; padding: 0 0 3mm;
+                border-bottom: 1px solid #000;
+                font-family: var(--font-body); font-size: 17pt; font-weight: 800;
+                line-height: 1.3; word-break: keep-all; }
+
+            /* 구간째로 묶어 두었기에 '여기서 자르지 말라'고 말할 수 있다.
+               한 구간이 한 장보다 길면 브라우저가 알아서 나눈다. */
+            .ly-print-sec { break-inside: avoid; page-break-inside: avoid; margin: 0 0 7mm; }
+
+            /* 구간 표시 — 작게, 뒤따르는 가사와 떨어지지 않게 */
+            .ly-print .ly-fg.pass, .ly-print .ly-cf.head {
+                padding: 0; margin: 0 0 3mm;
+                break-after: avoid; page-break-after: avoid; }
+            .ly-print .ly-fg.pass .ly-fg-pick, .ly-print .ly-cf.head .ly-cf-text {
+                font-family: var(--font-num); font-size: 10.5pt; font-weight: 700;
+                letter-spacing: 0.04em; line-height: 1.4; }
+
+            /* 가사 — 줄 사이를 넓게 벌려 손으로 적을 자리를 만든다.
+               13pt 에 줄높이 2.8 이면 한 줄이 11.3mm, 글자 위아래로 3.3mm 씩 비니
+               줄과 줄 사이에 6.7mm 가 남는다. 볼펜으로 한 줄 적기에 모자라지 않다. */
+            .ly-print .ly-fg { padding: 0; margin: 0; }
+            .ly-print .ly-fg-pick {
+                font-size: 13pt; line-height: 2.8; white-space: pre-wrap; word-break: break-word; }
+
+            /* 컨펌용 — 가사와 번역이 종이에서도 짝으로 읽히게.
+               화면에서 쓴 규칙(번역을 제 가사에 바짝 붙이고, 짝과 짝 사이를 띄운다)을
+               그대로 옮긴다. 줄 간격은 화면보다 넓히되 짝 안쪽을 더 좁게 둔다 —
+               짝 안쪽 6.3mm, 짝과 짝 사이 12.3mm 로 두 배 가까이 벌어지니 종이에서도
+               '이 번역은 윗줄에 딸린 것'이 거리만으로 읽힌다. 그러면서 짝 안쪽 6.3mm 는
+               영어 줄 밑에 손으로 한 마디 끼워 넣을 만큼은 된다. */
+            .ly-print .ly-cf { padding: 0; margin: 0; }
+            .ly-print .ly-cf-text {
+                font-size: 13pt; line-height: 2.4; white-space: pre-wrap; word-break: break-word; }
+            .ly-print .ly-cf.tr { margin: 0 0 6mm; }
+            .ly-print .ly-cf.tr .ly-cf-text { font-size: 11.5pt; line-height: 1.8; }
+            /* 위에 가사가 없는 번역 줄 — 화면처럼 왼쪽에 금을 그어 어긋난 자리를 알린다 */
+            .ly-print .ly-cf.orphan { border-left: 1px solid #000; padding-left: 3mm; }
+        }
 
         /* ===================== 컨텐츠 (content) =====================
            작사 탭과 생김새를 맞추되 코드는 따로 둔다(공용화하지 않는다) —
@@ -2650,6 +2713,11 @@
                     <button type="button" class="ly-viewbtn" data-lymode="confirm" onclick="lySetMode('confirm')">컨펌용</button>
                     <button type="button" class="ly-viewbtn" data-lymode="final" onclick="lySetMode('final')">최종본</button>
                     <button type="button" class="ly-viewbtn" data-lymode="memo" onclick="lySetMode('memo')">메모</button>
+                    <!-- 인쇄 — 보고 있는 판을 종이로 뽑는다. 최종본·컨펌용에서만 나온다.
+                         하단 버튼 줄이 아니라 여기 둔 까닭: 그 줄은 이 곡을 저장·삭제하는 자리고
+                         인쇄는 '지금 이 판'에 딸린 일이다. 게다가 그 줄은 이미 다섯이다. -->
+                    <button type="button" class="ly-viewbtn ly-printbtn" id="lyPrintBtn"
+                            onclick="lyPrint()" style="display:none">인쇄</button>
                 </div>
 
                 <!-- 작업판 -->
@@ -2790,6 +2858,10 @@
 <!-- x축 time scale용 날짜 어댑터. cdnjs에는 이 패키지가 없어 jsDelivr을 쓴다.
      로드에 실패해도 페이지는 그대로 뜨고, 차트만 예전처럼 등간격으로 그려진다(hlDateAdapterOk 참조). -->
 <script src="https://cdn.jsdelivr.net/npm/chartjs-adapter-date-fns@3.0.0/dist/chartjs-adapter-date-fns.bundle.min.js"></script>
+
+<!-- 인쇄지 — 화면에는 늘 숨어 있고 @media print 에서만 나온다.
+     최종본·컨펌용 화면을 그대로 옮겨 담는다(파서를 다시 부르지 않으므로 어긋날 수 없다). -->
+<div class="ly-print" id="lyPrint" aria-hidden="true"></div>
 
 <script type="module">
     import { initializeApp } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-app.js";
@@ -9422,7 +9494,50 @@ fetched : ${hlEsc(JSON.stringify(raw.fetched) || 'undefined')}</div>`;
         if (m === 'final') lyRenderFinal();
         if (m === 'confirm') lyRenderConfirm();
         lyPaintCopyBtn();
+        // 인쇄는 종이로 뽑을 판이 있을 때만 — 작업판과 메모에는 두지 않는다
+        const pb = lyEl('lyPrintBtn');
+        if (pb) pb.style.display = (m === 'final' || m === 'confirm') ? '' : 'none';
     };
+
+    /* ── 인쇄 ──────────────────────────────────────────────────────
+       보고 있는 판(최종본 또는 컨펌용)을 그대로 종이에 옮긴다.
+       파서를 다시 부르지 않고 이미 그려 둔 화면을 복사하므로, 종이와 화면이 어긋날 수 없다.
+       화면 쪽 DOM 은 읽기만 한다 — 옮겨 담는 것은 모두 cloneNode 다. */
+    function lyPrintFill() {
+        const sheet = lyEl('lyPrint');
+        const src = lyEl(lyMode === 'confirm' ? 'lyConfirm' : 'lyFinal');
+        if (!sheet || !src) return false;
+        sheet.innerHTML = '';
+        const h = document.createElement('h1');
+        h.className = 'ly-print-title';
+        h.textContent = (lyEl('lyTitle').value || '').trim() || '(제목 없음)';
+        sheet.appendChild(h);
+        /* 구간째로 묶는다 — 묶어야 '이 구간을 페이지 중간에서 자르지 말라'고 말할 수 있다.
+           화면 판은 평평한 줄 목록이라 그대로는 묶을 데가 없다. */
+        const isHead = el => el.classList.contains('pass') || el.classList.contains('head');
+        let sec = null, n = 0;
+        [...src.children].forEach(el => {
+            if (el.classList.contains('ly-empty')) return;   // 빈 판은 뽑을 것이 없다
+            if (el.classList.contains('blank')) return;      // 구간 사이 빈 줄은 종이에서 여백이 대신한다
+            if (!sec || isHead(el)) {
+                sec = document.createElement('section');
+                sec.className = 'ly-print-sec';
+                sheet.appendChild(sec);
+            }
+            sec.appendChild(el.cloneNode(true));
+            n++;
+        });
+        return n > 0;
+    }
+    window.lyPrint = function () {
+        if (lyMode !== 'final' && lyMode !== 'confirm') return;
+        if (!lyPrintFill()) { alert('인쇄할 내용이 없습니다.'); return; }
+        document.body.classList.add('ly-printing');
+        window.print();
+    };
+    /* 인쇄 창을 닫으면 표시를 거둔다. 혹 이 일이 안 일어나도 인쇄지는 화면에서
+       display:none 이라 보이는 것은 달라지지 않는다. */
+    window.addEventListener('afterprint', () => document.body.classList.remove('ly-printing'));
 
     /* 복사 버튼은 지금 보고 있는 판을 따라간다 — 버튼을 하나 더 두면 폰에서
        하단 줄이 한 줄 더 접힌다. 컨펌용을 보고 있을 때만 바뀐다. */
