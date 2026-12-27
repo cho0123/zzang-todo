@@ -1443,6 +1443,70 @@
         .ct-note { font-size: 12px; color: var(--zm-muted); line-height: 1.7; margin-bottom: 10px; word-break: keep-all; }
 
         .ct-btnrow { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; align-items: center; }
+
+        /* 보기 전환 (대본 | 전달용) — 작사 탭과 같은 결이되 제 클래스를 쓴다.
+           두 탭이 한 클래스를 나눠 쓰면 한쪽을 손볼 때마다 다른 쪽을 같이 봐야 한다. */
+        .ct-modes { display: flex; flex-wrap: wrap; gap: 2px; margin-bottom: 10px; }
+        .ct-modebtn {
+            flex: none; width: auto; white-space: nowrap;
+            padding: 7px 14px; border-radius: var(--zm-radius); font-size: 13px; font-weight: 700;
+            font-family: var(--font-body);
+            background: var(--zm-card); color: var(--zm-muted); border: 1px solid var(--zm-border); cursor: pointer; }
+        .ct-modebtn:hover { background: var(--zm-bg); color: var(--zm-text-soft); }
+        .ct-modebtn.active { background: var(--zm-ink); color: var(--zm-on-ink); border-color: var(--zm-ink); }
+        .ct-printbtn { margin-left: auto; }
+
+        /* 전달용 판 — 읽기만 한다. 대본 칸과 높이를 맞춰 보기가 바뀌어도 화면이 덜컥이지 않는다. */
+        .ct-deliver { min-height: 620px; padding: 14px; box-sizing: border-box;
+            background: var(--zm-card); border: 1px solid var(--zm-border); border-radius: var(--zm-radius); }
+        @media (max-width: 600px) { .ct-deliver { min-height: 440px; } }
+        .ct-dl { font-family: var(--font-body); font-size: 15px; line-height: 1.9;
+            color: var(--zm-text); white-space: pre-wrap; word-break: break-word; }
+        .ct-dl.head { margin-top: 14px; font-family: var(--font-num); font-size: 12px; font-weight: 700;
+            color: var(--zm-muted); }
+        .ct-dl.head:first-child { margin-top: 0; }
+        .ct-dl.blank { height: 10px; }
+        .ct-deliver .ct-empty { padding: 40px 12px; }
+
+        /* ── 인쇄 (컨텐츠) ────────────────────────────────────────
+           전달용 판만 종이로 간다. 진행메모·상태·글자 수는 넣지 않는다 —
+           나레이터가 읽을 것은 대본 본문뿐이다.
+           작사 탭 인쇄와 서식이 다르므로 규칙을 따로 둔다(참고는 했으나 나눠 쓰지 않는다). */
+        .ct-print { display: none; }
+
+        @media print {
+            /* 작사 탭과 같은 방향 — 왼쪽은 좁게, 오른쪽을 넓게 비워 읽으며 표시할 자리를 둔다. */
+            @page { margin: 16mm 26mm 16mm 18mm; }
+
+            body.ct-printing > * { display: none !important; }
+            body.ct-printing > .ct-print { display: block !important; }
+            /* 화면의 body 는 flex 에 가운데 맞춤이라 그대로 두면 종이 한가운데 몰린다 */
+            body.ct-printing { background: #fff; display: block; padding: 0; margin: 0; }
+            body.ct-printing > .ct-print {
+                width: auto; max-width: none; margin: 0; padding: 0; text-align: left; }
+
+            .ct-print, .ct-print * {
+                color: #000 !important; background: transparent !important;
+                border-color: #000 !important; box-shadow: none !important; }
+
+            .ct-print-title {
+                margin: 0 0 9mm; padding: 0 0 3mm; border-bottom: 1px solid #000;
+                font-family: var(--font-body); font-size: 17pt; font-weight: 800;
+                line-height: 1.3; word-break: keep-all; }
+
+            /* 낭독용이라 넉넉하게 — 14pt 에 줄높이 1.9 면 한 줄이 9.4mm 다.
+               문단은 쪽 중간에서 잘려도 둔다(묶으면 쪽수만 분다). */
+            .ct-print .ct-dl {
+                margin: 0; font-size: 14pt; line-height: 1.9;
+                white-space: pre-wrap; word-break: break-word; }
+            /* 구간 머리는 작게, 뒤따르는 본문과 떨어지지 않게. 한 줄짜리라 쪽수에 영향이 없다. */
+            .ct-print .ct-dl.head {
+                margin: 7mm 0 2mm; font-family: var(--font-num); font-size: 11pt; font-weight: 700;
+                letter-spacing: 0.04em; line-height: 1.4;
+                break-after: avoid; page-break-after: avoid; }
+            .ct-print-title + .ct-dl.head { margin-top: 0; }
+            .ct-print .ct-dl.blank { height: 4mm; }
+        }
         .ct-savebtn { flex: none; width: auto; padding: 12px 20px; font-weight: 800;
             background: var(--zm-ink); color: var(--zm-on-ink); border: 1px solid transparent;
             border-radius: var(--zm-radius); cursor: pointer; }
@@ -2835,9 +2899,28 @@
                 <span class="ct-titlestate" id="ctTitleTag"></span>
             </div>
 
+            <!-- 보기 전환 — 대본은 한 벌만 관리하고, 전달용은 거기서 뽑아내는 파생물이다.
+                 그래서 전달용은 읽기만 한다. -->
+            <div class="ct-modes">
+                <button type="button" class="ct-modebtn active" data-ctmode="script"
+                        onclick="ctSetMode('script')">대본</button>
+                <button type="button" class="ct-modebtn" data-ctmode="deliver"
+                        onclick="ctSetMode('deliver')">전달용</button>
+                <!-- 인쇄는 전달용에서만. 대본에는 내부용이 섞여 있어 그대로 내보낼 것이 아니다. -->
+                <button type="button" class="ct-modebtn ct-printbtn" id="ctPrintBtn"
+                        onclick="ctPrint()" style="display:none">인쇄</button>
+            </div>
+
             <textarea class="ct-script" id="ctScript" spellcheck="false" autocomplete="off"
                       placeholder="대본을 적습니다. 손을 떼면 잠시 뒤 자동으로 저장됩니다."></textarea>
+
+            <!-- 전달용 — 대본에서 내부용 섹션을 뺀 판. 고치는 것은 대본에서만 한다. -->
+            <div id="ctDeliverWrap" style="display:none">
+                <div class="ct-deliver" id="ctDeliver"></div>
+            </div>
+
             <div class="ct-count" id="ctCountLine"></div>
+            <div class="ct-count" id="ctDeliverNote" style="display:none"></div>
 
             <div class="ct-btnrow">
                 <button type="button" class="ct-savebtn" id="ctSaveBtn" onclick="ctSaveItem(true)">저장</button>
@@ -2873,6 +2956,9 @@
 <!-- 인쇄지 — 화면에는 늘 숨어 있고 @media print 에서만 나온다.
      최종본·컨펌용 화면을 그대로 옮겨 담는다(파서를 다시 부르지 않으므로 어긋날 수 없다). -->
 <div class="ly-print" id="lyPrint" aria-hidden="true"></div>
+
+<!-- 컨텐츠 인쇄지 — 전달용 판을 종이로 옮긴다. 작사 것과 따로 둔다(서식이 다르다). -->
+<div class="ct-print" id="ctPrint" aria-hidden="true"></div>
 
 <script type="module">
     import { initializeApp } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-app.js";
@@ -10121,6 +10207,20 @@ fetched : ${hlEsc(JSON.stringify(raw.fetched) || 'undefined')}</div>`;
     let ctFailed = false;        // 마지막 저장이 실패한 채로 남아 있나
     let ctAlerted = false;       // 실패 알림을 이미 띄웠나 (저장에 성공하면 다시 풀린다)
     let ctTimer = null;
+    let ctMode = 'script';       // 'script' | 'deliver' — 전달용은 읽기만 한다
+
+    /* ── 전달용에서 뺄 섹션 ───────────────────────────────────────
+       나중에 늘릴 수 있게 이름을 한 곳에 모아 둔다. 머리줄부터 그 섹션 끝까지
+       통째로 빠진다(섹션 끝 = 다음 대괄호 줄 직전, 또는 글 끝).
+       이름은 공백을 지우고 견준다 — [고정 댓글용 질문]과 [고정댓글용 질문]이
+       같은 것을 가리키는데 띄어쓰기 하나로 갈리면 모르는 새 내부용이 섞여 나간다. */
+    const CT_DROP_SECTIONS = [
+        '고정 댓글용 질문',
+        '참고 및 인용',
+    ];
+    const CT_BRACKET = /^\s*\[([^\]]*)\]\s*$/;
+    const ctSectionKey = v => String(v).replace(/\s+/g, '');
+    const CT_DROP_KEYS = CT_DROP_SECTIONS.map(ctSectionKey);
 
     const ctEl = id => document.getElementById(id);
     function ctEsc(s) {
@@ -10138,6 +10238,7 @@ fetched : ${hlEsc(JSON.stringify(raw.fetched) || 'undefined')}</div>`;
     function ctReset() {
         ctItems = []; ctCurrentId = null; ctLoaded = false; ctFilter = 'making';
         ctDraft = false; ctDirty = false; ctFailed = false; ctAlerted = false;
+        ctMode = 'script';
         if (ctTimer) { clearTimeout(ctTimer); ctTimer = null; }
     }
 
@@ -10176,6 +10277,90 @@ fetched : ${hlEsc(JSON.stringify(raw.fetched) || 'undefined')}</div>`;
             : (min < 1 ? `약 ${Math.max(5, Math.round(min * 60 / 5) * 5)}초` : `약 ${Math.round(min)}분`);
         line.innerHTML = `<span><b>${n.toLocaleString()}</b>자</span><span>· ${len}</span>`;
     }
+
+    /* ── 전달용 ───────────────────────────────────────────────────
+       대본에서 내부용 섹션을 걷어낸 판을 만든다. 대본 본문은 건드리지 않는다 —
+       읽어서 거르기만 하므로, 전달용을 아무리 봐도 저장된 글은 그대로다.
+       반환: { lines, dropped[섹션이름], droppedLines(머리줄 포함) } */
+    function ctDeliverParse(script) {
+        const src = String(script == null ? '' : script).split('\n');
+        const lines = [], dropped = [];
+        let drop = false, droppedLines = 0;
+        src.forEach(raw => {
+            const m = CT_BRACKET.exec(raw);
+            if (m) {
+                drop = CT_DROP_KEYS.indexOf(ctSectionKey(m[1])) >= 0;
+                if (drop) dropped.push(m[1].trim());
+            }
+            if (drop) { droppedLines++; return; }
+            lines.push(raw);
+        });
+        // 끝에 남은 빈 줄만 턴다 — 뺀 섹션이 글 끝에 있었으면 흰 자리가 길게 남는다
+        while (lines.length && !lines[lines.length - 1].trim()) lines.pop();
+        return { lines, dropped, droppedLines };
+    }
+    function ctDeliverHtml(lines) {
+        return lines.map(raw => {
+            if (!raw.trim()) return '<div class="ct-dl blank"></div>';
+            if (CT_BRACKET.test(raw)) return `<div class="ct-dl head">${ctEsc(raw.trim())}</div>`;
+            return `<div class="ct-dl">${ctEsc(raw)}</div>`;
+        }).join('');
+    }
+    function ctPaintDeliver() {
+        const wrap = ctEl('ctDeliver'), note = ctEl('ctDeliverNote'), el = ctEl('ctScript');
+        if (!wrap || !el) return;
+        const d = ctDeliverParse(el.value);
+        wrap.innerHTML = d.lines.length
+            ? ctDeliverHtml(d.lines)
+            : '<div class="ct-empty">대본에 내보낼 내용이 없습니다.</div>';
+        if (note) {
+            note.innerHTML = d.dropped.length
+                ? `<span><b>${d.dropped.length}</b>개 섹션 · <b>${d.droppedLines}</b>줄 뺌</span>`
+                  + `<span>· ${ctEsc(d.dropped.map(x => '[' + x + ']').join(', '))}</span>`
+                : '<span>뺀 섹션 없음</span>';
+        }
+    }
+    window.ctSetMode = function (m) {
+        ctMode = (m === 'deliver') ? 'deliver' : 'script';
+        document.querySelectorAll('[data-ctmode]').forEach(b =>
+            b.classList.toggle('active', b.dataset.ctmode === ctMode));
+        const on = (ctMode === 'deliver');
+        const sc = ctEl('ctScript'), dw = ctEl('ctDeliverWrap');
+        if (sc) sc.style.display = on ? 'none' : '';
+        if (dw) dw.style.display = on ? '' : 'none';
+        // 글자 수는 대본 몫이다. 전달용에서는 무엇이 빠졌는지만 말한다.
+        const cnt = ctEl('ctCountLine'), note = ctEl('ctDeliverNote'), pb = ctEl('ctPrintBtn');
+        if (cnt) cnt.style.display = on ? 'none' : '';
+        if (note) note.style.display = on ? '' : 'none';
+        if (pb) pb.style.display = on ? '' : 'none';
+        if (on) ctPaintDeliver();
+    };
+
+    /* 인쇄 — 전달용 판을 그대로 종이에 옮긴다. 화면에 그려 둔 것을 복사하므로
+       종이와 화면이 어긋날 수 없다. 진행메모·상태·글자 수는 애초에 담지 않는다. */
+    function ctPrintFill() {
+        const sheet = ctEl('ctPrint'), src = ctEl('ctDeliver');
+        if (!sheet || !src) return false;
+        sheet.innerHTML = '';
+        const h = document.createElement('h1');
+        h.className = 'ct-print-title';
+        h.textContent = (ctEl('ctTitle').value || '').trim() || '(제목 없음)';
+        sheet.appendChild(h);
+        let n = 0;
+        [...src.children].forEach(el => {
+            if (el.classList.contains('ct-empty')) return;
+            sheet.appendChild(el.cloneNode(true));
+            if (!el.classList.contains('blank')) n++;
+        });
+        return n > 0;
+    }
+    window.ctPrint = function () {
+        if (ctMode !== 'deliver') return;
+        if (!ctPrintFill()) { alert('인쇄할 내용이 없습니다.'); return; }
+        document.body.classList.add('ct-printing');
+        window.print();
+    };
+    window.addEventListener('afterprint', () => document.body.classList.remove('ct-printing'));
 
     /* ── 불러오기 ─────────────────────────────────────────────── */
     async function ctLoad() {
@@ -10281,6 +10466,7 @@ fetched : ${hlEsc(JSON.stringify(raw.fetched) || 'undefined')}</div>`;
         ctEl('ctNote').value = c ? (c.note || '') : '';
         ctPaintStatus(c);
         ctPaintCount();
+        ctSetMode(ctMode);        // 보던 판을 그대로 두되, 바뀐 글로 다시 그린다
         ctSetState(ctRestState(), ctFailed ? 'fail' : '');
     }
 
@@ -10463,7 +10649,12 @@ fetched : ${hlEsc(JSON.stringify(raw.fetched) || 'undefined')}</div>`;
         if (note)  { note.addEventListener('input', typed);  note.addEventListener('blur', ctFlushSave); }
         if (script) {
             // 글자 수는 치는 족족 갱신한다(저장과 무관하게)
-            script.addEventListener('input', () => { ctPaintCount(); typed(); });
+            // 글자 수는 치는 족족, 전달용도 보고 있으면 함께 갱신한다
+            script.addEventListener('input', () => {
+                ctPaintCount();
+                if (ctMode === 'deliver') ctPaintDeliver();
+                typed();
+            });
             script.addEventListener('blur', ctFlushSave);
         }
         window.addEventListener('beforeunload', (e) => {
